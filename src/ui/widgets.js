@@ -10,6 +10,7 @@ import { driftLoops, driftRepeat } from '../modules/time.js';
 import { terrainName, terrainSnap, terrainSteps } from '../modules/terrain.js';
 import { forkKeepAt, forkSeed } from '../modules/fork.js';
 import { GEAR_CHANNELS, gearChannel } from '../modules/gears.js';
+import { TALK_SLOTS, VOWELS, talkSlots as talkUsed } from '../modules/talk.js';
 import { FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPresetParams, vectorCurve, vectorMotionParams, vectorPoints } from '../modules/forge.js';
 import { closePopover, h, hideTip, popover, s, showTip } from './dom.js';
 import { editValue, knob, select } from './controls.js';
@@ -1354,6 +1355,58 @@ function gearsDots(mod) {
   };
 }
 
+// TALK: eight letter slots (two rows of four). Click = next vowel, right-click = previous.
+// Slots past LENGTH (or past the first on ONE) are dimmed; the one sounding now is lit.
+function talkSlots(mod) {
+  const btns = [];
+  const el = h('div', { class: 'w-talk' });
+  const turn = (i, by) => {
+    const v = [...(findModule(mod.id).params.vowels ?? [])];
+    while (v.length < TALK_SLOTS) v.push('a');
+    v[i] = VOWELS[(VOWELS.indexOf(v[i]) + by + VOWELS.length) % VOWELS.length];
+    setParam(mod.id, 'vowels', v);
+  };
+  for (let i = 0; i < TALK_SLOTS; i++) {
+    const b = h('button', { class: 'lcd talk-slot', onpointerdown: stop }, 'a');
+    b.addEventListener('click', () => turn(i, 1));
+    b.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      turn(i, -1);
+    });
+    btns.push(b);
+    el.append(b);
+  }
+  let last = null;
+  let lit = -2;
+  const cvPatched = () => getPatch().cables.some((k) => k.to.m === mod.id && k.to.j === 'cv');
+  return {
+    el,
+    update(p) {
+      last = p;
+      const used = talkUsed(p).length;
+      btns.forEach((b, i) => {
+        b.textContent = (p.vowels?.[i] ?? 'a').toUpperCase();
+        b.classList.toggle('off-len', i >= used);
+      });
+      lit = -2;
+    },
+    tick(cycle) {
+      if (!last) return;
+      const n = talkUsed(last).length;
+      let k = -1;
+      if (isPlaying() && cycle != null && !(n > 1 && cvPatched())) {
+        if (n === 1) k = 0;
+        else if (last.mode === 'slow') k = Math.floor(cycle) % n;
+        else k = Math.floor((cycle - Math.floor(cycle)) * n);
+      }
+      if (k === lit) return;
+      lit = k;
+      btns.forEach((b, i) => b.classList.toggle('play', i === k));
+    },
+  };
+}
+
 // VECTOR BASIC: MOTION picker (‹ name ›, click for the list) + DICE (new corner waves and a new path).
 function vectorMotion(mod) {
   const load = (vals) => {
@@ -2011,4 +2064,4 @@ function driftLanes() {
   };
 }
 
-export const WIDGETS = { gearsDots, forkLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+export const WIDGETS = { talkSlots, gearsDots, forkLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };

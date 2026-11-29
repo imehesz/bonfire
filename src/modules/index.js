@@ -10,9 +10,11 @@ import { drift, tide } from './time.js';
 import { terrain } from './terrain.js';
 import { fork } from './fork.js';
 import { gears } from './gears.js';
+import { talk } from './talk.js';
+import { swirl } from './swirl.js';
 
 export const MODULES = Object.fromEntries(
-  [clock, gears, chain, tide, drift, seq, beats, terrain, euclid, fork, melody, arp, chords, turing, octave, voice, drone, theremin, sampler, chopper, vandal, filter, fenv, fx, vintage, tape, fridge, halo, stutter, mirage, scorch, reso, lfo, khaoz, duck, mixer, output, string, growl, fold, acid, modal, hoover, drum, grain, fm4, vector].map((m) => [m.type, m]),
+  [clock, gears, chain, tide, drift, seq, beats, terrain, euclid, fork, melody, arp, chords, turing, octave, voice, drone, theremin, sampler, chopper, vandal, filter, fenv, fx, vintage, talk, swirl, tape, fridge, halo, stutter, mirage, scorch, reso, lfo, khaoz, duck, mixer, output, string, growl, fold, acid, modal, hoover, drum, grain, fm4, vector].map((m) => [m.type, m]),
 );
 
 export const CATEGORY_ORDER = ['Time', 'Rhythm', 'Pitch', 'Sound', 'Mangle', 'Shape', 'Modulate', 'Mix', 'Bonfire Only'];

@@ -43,10 +43,10 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 
 ## Modules
 
-47 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
+49 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
 first table.
 
-### Strudel compatible (30)
+### Strudel compatible (32)
 
 These compile to plain Strudel: the code in the dock runs unchanged on strudel.cc.
 
@@ -77,6 +77,8 @@ These compile to plain Strudel: the code in the dock runs unchanged on strudel.c
 | FILTER ENV | Shape | Opens the filter on every note (brass, plucks, acid squelch) |
 | EMBERS FX | Shape | Reverb, tempo-synced delay, bit crush and drive |
 | VINTAGE | Shape | Colors the sound like a classic sampler (MPC60, SP-1200, ...) |
+| TALK | Shape | Vowel filter: makes any sound say a e i o u, one vowel, a sequence, or picked by an LFO |
+| SWIRL | Shape | Phaser and tremolo, both locked to the tempo |
 | LFO | Modulate | Slow wave for moving knobs automatically |
 | KHAOZ | Modulate | Chaos modulator that never quite repeats itself |
 | DUCK | Mix | Sidechain pump: dips the input every time the trigger hits |
