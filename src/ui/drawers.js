@@ -48,7 +48,8 @@ export function mountModuleDrawer(host) {
     let shown = 0;
     for (const cat of CATEGORY_ORDER) {
       const defs = Object.values(MODULES).filter((d) => d.category === cat
-        && (!q || `${d.name} ${d.title} ${d.description}`.toLowerCase().includes(q)));
+        && (!q || `${d.name} ${d.title} ${d.description}`.toLowerCase().includes(q)))
+        .sort((a, b) => a.name.localeCompare(b.name));
       if (!defs.length) continue;
       shown += defs.length;
       list.append(h('div', { class: 'cat' }, cat.toUpperCase()));

@@ -182,7 +182,7 @@ function addSheet(ti) {
   const where = ti == null ? 'a new track' : `track ${ti + 1}`;
   const list = [];
   for (const cat of CATEGORY_ORDER) {
-    const defs = Object.values(MODULES).filter((d) => d.category === cat);
+    const defs = Object.values(MODULES).filter((d) => d.category === cat).sort((a, b) => a.name.localeCompare(b.name));
     if (!defs.length) continue;
     list.push(h('div', { class: 'm-group' }, cat.toUpperCase()));
     for (const d of defs) {
