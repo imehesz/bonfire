@@ -6,7 +6,19 @@ export function timed(expr, total) {
   if (!total || Math.abs(total - 1) < 1e-9) return expr;
   const inv = 1 / total;
   if (total < 1 && Math.abs(inv - Math.round(inv)) < 1e-9) return expr.call('fast', num(Math.round(inv)));
-  return expr.call('slow', num(total, 4));
+  return expr.call('slow', exact(total));
+}
+
+// A timing number that must not drift: printed as is when 4 decimals hold it exactly (0.75),
+// else as a fraction (4/3, not 1.3333, which slides against the bar over a long jam).
+export function exact(v, digits = 4) {
+  const r = Math.round(v * 10 ** digits) / 10 ** digits;
+  if (Math.abs(r - v) < 1e-12) return num(v, digits);
+  for (let d = 2; d <= 192; d++) {
+    const n = Math.round(v * d);
+    if (Math.abs(n / d - v) < 1e-12) return raw(`${n}/${d}`);
+  }
+  return num(v, digits);
 }
 
 // A mini-notation literal that can take method calls: "x ~ x".slow(2)

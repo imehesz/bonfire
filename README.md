@@ -43,16 +43,17 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 
 ## Modules
 
-46 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
+47 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
 first table.
 
-### Strudel compatible (29)
+### Strudel compatible (30)
 
 These compile to plain Strudel: the code in the dock runs unchanged on strudel.cc.
 
 | module | category | what it does |
 |--------|----------|--------------|
 | CLOCK | Time | Master tempo; its jacks set the step length of whatever they patch into |
+| GEARS | Time | Four clocks in one: each channel turns the beat by a ratio (x3 triplets, x5, /3...), with tick outputs for gates |
 | CHAIN | Time | Song mode: plays up to eight patched parts in the order you write |
 | TIDE | Time | Slows one chain down (up to /16) without touching the CLOCK; stretches its swells and fades to match |
 | DRIFT | Time | Music for Airports loops: each slice of the bar repeats on its own prime-length loop, locked to the CLOCK |

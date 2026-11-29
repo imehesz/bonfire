@@ -9,6 +9,7 @@ import { CHOP_STEPS } from '../modules/voices.js';
 import { driftLoops, driftRepeat } from '../modules/time.js';
 import { terrainName, terrainSnap, terrainSteps } from '../modules/terrain.js';
 import { forkKeepAt, forkSeed } from '../modules/fork.js';
+import { GEAR_CHANNELS, gearChannel } from '../modules/gears.js';
 import { FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPresetParams, vectorCurve, vectorMotionParams, vectorPoints } from '../modules/forge.js';
 import { closePopover, h, hideTip, popover, s, showTip } from './dom.js';
 import { editValue, knob, select } from './controls.js';
@@ -1280,6 +1281,79 @@ function forkLights(mod) {
   };
 }
 
+// GEARS: one row of dots per channel across one bar: a dot where the channel ticks (its RHY,
+// SHIFT included; dimmer when PROB skips some), the playhead sweeping, dots it just passed glow.
+function gearsDots(mod) {
+  const W = 190;
+  const H = 64;
+  const c = h('canvas', { class: 'w-gears-dots', width: W * 2, height: H * 2 });
+  const g = c.getContext('2d');
+  let last = null;
+  let base = 1 / 4;
+  let pos = -1;
+  let shown = '';
+  const draw = () => {
+    const p = last;
+    if (!p) return;
+    const ink = c.isConnected ? getComputedStyle(c).getPropertyValue('--scope-line').trim() || '#ffb648' : '#ffb648';
+    shown = c.isConnected ? ink : '';
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = ink;
+    g.strokeStyle = ink;
+    g.font = 'bold 9px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const x0 = 16;
+    const span = W - x0 - 6;
+    const X = (t) => x0 + t * span;
+    const rh = H / GEAR_CHANNELS;
+    // beat lines
+    g.globalAlpha = 0.18;
+    for (let b = 1; b < 4; b++) g.fillRect(Math.round(X(b / 4)), 3, 1, H - 6);
+    const bar = pos >= 0 ? Math.floor(pos) : 0;
+    const now = pos >= 0 ? pos - bar : -1;
+    for (let i = 0; i < GEAR_CHANNELS; i++) {
+      const cy = i * rh + rh / 2;
+      const { step, shift, prob } = gearChannel(p, i, base);
+      g.globalAlpha = 0.7;
+      g.fillText(String(i + 1), 6, cy + 0.5);
+      if (prob <= 0.005) continue;
+      // ticks of this bar: k * step + shift, folded into [bar, bar + 1)
+      const first = Math.ceil((bar - shift) / step - 1e-9);
+      for (let k = first; k * step + shift < bar + 1 - 1e-9; k++) {
+        const t = k * step + shift - bar;
+        const hot = now >= 0 && now >= t && now - t < 0.06;
+        g.globalAlpha = hot ? 1 : 0.35 + 0.45 * prob;
+        g.beginPath();
+        g.arc(X(t) + 2, cy, hot ? 3.6 : 2.2, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    if (now >= 0) {
+      g.globalAlpha = 0.8;
+      g.fillRect(Math.round(X(now)), 2, 1.5, H - 4);
+    }
+    g.globalAlpha = 1;
+  };
+  return {
+    el: c,
+    update(p) {
+      last = p;
+      draw();
+    },
+    tick(cycle, meta) {
+      if (meta?.base) base = meta.base;
+      const next = isPlaying() && cycle != null ? cycle : -1;
+      const recolor = c.isConnected && last && shown !== (getComputedStyle(c).getPropertyValue('--scope-line').trim() || '#ffb648');
+      if (next !== pos || recolor) {
+        pos = next;
+        draw();
+      }
+    },
+  };
+}
+
 // VECTOR BASIC: MOTION picker (‹ name ›, click for the list) + DICE (new corner waves and a new path).
 function vectorMotion(mod) {
   const load = (vals) => {
@@ -1937,4 +2011,4 @@ function driftLanes() {
   };
 }
 
-export const WIDGETS = { forkLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+export const WIDGETS = { gearsDots, forkLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
