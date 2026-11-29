@@ -1,6 +1,6 @@
 // Custom panel widgets. Each returns { el, update(params), tick(cycle, meta) }.
-import { checkpoint, findModule, setParam } from '../core/store.js';
-import { bjorklund } from '@strudel/core';
+import { checkpoint, findModule, getPatch, setParam } from '../core/store.js';
+import { bjorklund, rand } from '@strudel/core';
 import { analysers, fridgeState, fridgeToggle, isPlaying, stutterPress, stutterState } from '../core/engine.js';
 import { DRUM_SOUNDS, chordNumeral } from '../core/music.js';
 import { ARP_SLOTS, CHAIN_INPUTS, CHAIN_SLOTS, CHORD_MOODS, CHORD_PRESETS, CHORD_QUALITIES, CHORD_SLOTS, OCT_MAX, TURING_BITS, arpOrder, beats, chordPlan, randomBits, turingStatus } from '../modules/sources.js';
@@ -8,6 +8,7 @@ import { FENV_PRESETS, khaozPath } from '../modules/processors.js';
 import { CHOP_STEPS } from '../modules/voices.js';
 import { driftLoops, driftRepeat } from '../modules/time.js';
 import { terrainName, terrainSnap, terrainSteps } from '../modules/terrain.js';
+import { forkKeepAt, forkSeed } from '../modules/fork.js';
 import { FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPresetParams, vectorCurve, vectorMotionParams, vectorPoints } from '../modules/forge.js';
 import { closePopover, h, hideTip, popover, s, showTip } from './dom.js';
 import { editValue, knob, select } from './controls.js';
@@ -1181,6 +1182,104 @@ function terrainPad(mod) {
   };
 }
 
+// FORK: this bar's coin flips as two rows of lights (top = A, bottom = B), read from the same
+// seeded Strudel coin the code uses, one light per 16th. The screen shows the odds.
+// Turning LOOP on keeps the flips of the bar playing now (keepAt = the loop block it sits in).
+function forkLights(mod) {
+  const W = 150;
+  const H = 40;
+  const c = h('canvas', { class: 'w-fork-lights', width: W * 2, height: H * 2 });
+  const lcd = h('div', { class: 'lcd fork-lcd' }, '');
+  const g = c.getContext('2d');
+  let last = null;
+  let bar = 0;
+  let slot = -1;
+  let flips = null;
+  let key = '';
+  let prevLoop;
+  let lastCycle = null;
+  let shown = '';
+  let cvShown = false;
+  const cvPatched = () => getPatch().cables.some((k) => k.to.m === mod.id && k.to.j === 'cv');
+  const coins = (p) => {
+    const k = `${forkSeed(mod.id, p)}|${p.loop}|${p.keepAt}|${bar}`;
+    if (k === key) return flips;
+    key = k;
+    let pat = rand.seed(forkSeed(mod.id, p));
+    if (p.loop > 0) pat = pat.ribbon(p.keepAt ?? 0, p.loop);
+    flips = Array.from({ length: 16 }, (_, i) => pat.queryArc(bar + i / 16, bar + i / 16 + 1 / 64)[0]?.value ?? 0);
+    return flips;
+  };
+  const draw = () => {
+    const p = last;
+    if (!p) return;
+    const ink = c.isConnected ? getComputedStyle(c).getPropertyValue('--scope-line').trim() || '#ffb648' : '#ffb648';
+    shown = c.isConnected ? ink : '';
+    const cv = cvPatched();
+    const v = coins(p);
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = ink;
+    g.strokeStyle = ink;
+    g.font = 'bold 9px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const cw = (W - 14) / 16;
+    const rh = H / 2;
+    ['A', 'B'].forEach((name, r) => {
+      const cy = r * rh + rh / 2;
+      g.globalAlpha = 0.7;
+      g.fillText(name, 5, cy + 0.5);
+      v.forEach((coin, i) => {
+        const mine = r === 0 ? coin >= p.bias : coin < p.bias;
+        g.globalAlpha = cv ? 0.18 : mine ? 1 : i % 4 === 0 ? 0.2 : 0.1;
+        g.fillRect(14 + i * cw + 1, cy - rh / 2 + 3, cw - 2, rh - 6);
+      });
+    });
+    if (slot >= 0) {
+      g.globalAlpha = 0.9;
+      g.lineWidth = 1.5;
+      g.strokeRect(14 + slot * cw + 0.5, 1, cw - 1, H - 2);
+    }
+    g.globalAlpha = 1;
+  };
+  return {
+    el: h('div', { class: 'ctl fork-box' }, lcd, c),
+    update(p) {
+      // LOOP switched on (or to another length) while playing: keep the flips of this bar
+      if (prevLoop !== undefined && p.loop !== prevLoop && p.loop > 0 && lastCycle != null) {
+        const k = forkKeepAt(lastCycle, p.loop);
+        if (k !== p.keepAt) setParam(mod.id, 'keepAt', k, { record: false });
+      }
+      prevLoop = p.loop;
+      last = p;
+      const b = Math.round(p.bias * 100);
+      cvShown = cvPatched();
+      lcd.textContent = cvShown ? 'CV SWEEP' : `A ${100 - b} · ${b} B`;
+      draw();
+    },
+    action(spec) {
+      if (spec !== 'dice') return;
+      checkpoint();
+      setParam(mod.id, 'seed', 1 + Math.floor(Math.random() * 999), { record: false });
+    },
+    tick(cycle) {
+      const playing = isPlaying() && cycle != null;
+      lastCycle = playing ? cycle : null;
+      const b = playing ? Math.floor(cycle) : bar;
+      const s = playing ? Math.floor((cycle - Math.floor(cycle)) * 16) : -1;
+      const recolor = c.isConnected && last && shown !== (getComputedStyle(c).getPropertyValue('--scope-line').trim() || '#ffb648');
+      const cv = last ? cvPatched() : false;
+      if (last && cv !== cvShown) this.update(last);
+      if (b !== bar || s !== slot || recolor) {
+        bar = b;
+        slot = s;
+        draw();
+      }
+    },
+  };
+}
+
 // VECTOR BASIC: MOTION picker (‹ name ›, click for the list) + DICE (new corner waves and a new path).
 function vectorMotion(mod) {
   const load = (vals) => {
@@ -1838,4 +1937,4 @@ function driftLanes() {
   };
 }
 
-export const WIDGETS = { terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+export const WIDGETS = { forkLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };

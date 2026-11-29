@@ -8,9 +8,10 @@ import { acid, drum, fm4, fold, fridge, grain, growl, halo, hoover, mirage, moda
 import { duck, fenv, filter, fx, khaoz, lfo, mixer, output, tape, vandal, vintage } from './processors.js';
 import { drift, tide } from './time.js';
 import { terrain } from './terrain.js';
+import { fork } from './fork.js';
 
 export const MODULES = Object.fromEntries(
-  [clock, chain, tide, drift, seq, beats, terrain, euclid, melody, arp, chords, turing, octave, voice, drone, theremin, sampler, chopper, vandal, filter, fenv, fx, vintage, tape, fridge, halo, stutter, mirage, scorch, reso, lfo, khaoz, duck, mixer, output, string, growl, fold, acid, modal, hoover, drum, grain, fm4, vector].map((m) => [m.type, m]),
+  [clock, chain, tide, drift, seq, beats, terrain, euclid, fork, melody, arp, chords, turing, octave, voice, drone, theremin, sampler, chopper, vandal, filter, fenv, fx, vintage, tape, fridge, halo, stutter, mirage, scorch, reso, lfo, khaoz, duck, mixer, output, string, growl, fold, acid, modal, hoover, drum, grain, fm4, vector].map((m) => [m.type, m]),
 );
 
 export const CATEGORY_ORDER = ['Time', 'Rhythm', 'Pitch', 'Sound', 'Mangle', 'Shape', 'Modulate', 'Mix', 'Bonfire Only'];

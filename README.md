@@ -43,10 +43,10 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 
 ## Modules
 
-45 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
+46 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
 first table.
 
-### Strudel compatible (28)
+### Strudel compatible (29)
 
 These compile to plain Strudel: the code in the dock runs unchanged on strudel.cc.
 
@@ -60,6 +60,7 @@ These compile to plain Strudel: the code in the dock runs unchanged on strudel.c
 | BEATS | Rhythm | Four-lane, sixteen-step drum grid with a drum-machine bank picker |
 | TERRAIN | Rhythm | Drum map: drag a puck across 25 grooves to morph between them, FILL decides how busy each drum is |
 | EUCLID | Rhythm | Spreads a number of hits as evenly as possible over a number of steps |
+| FORK | Rhythm | Coin-flip splitter: every hit or note goes out A or B, with BIAS for the odds and LOOP to keep the flips |
 | MELODY | Pitch | Up to sixteen-step note sequencer locked to a scale |
 | ARP | Pitch | Plays a four-chord progression one note at a time |
 | CHORDS | Pitch | Chord progressions: pick a mood (BASIC) or build your own (ADVANCED) |
