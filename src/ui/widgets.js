@@ -7,6 +7,7 @@ import { ARP_SLOTS, CHAIN_INPUTS, CHAIN_SLOTS, CHORD_MOODS, CHORD_PRESETS, CHORD
 import { FENV_PRESETS, khaozPath } from '../modules/processors.js';
 import { CHOP_STEPS } from '../modules/voices.js';
 import { driftLoops, driftRepeat } from '../modules/time.js';
+import { terrainName, terrainSnap, terrainSteps } from '../modules/terrain.js';
 import { FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPresetParams, vectorCurve, vectorMotionParams, vectorPoints } from '../modules/forge.js';
 import { closePopover, h, hideTip, popover, s, showTip } from './dom.js';
 import { editValue, knob, select } from './controls.js';
@@ -1041,6 +1042,145 @@ function vectorPad(mod, def) {
   };
 }
 
+// TERRAIN: the map (5 x 5 grooves as dots, the puck as a ring) + a screen naming the nearest
+// groove + three rows of lights showing what each lane plays (dim = sometimes, CHAOS).
+// Drag = move the puck; double-click = land exactly on the nearest groove.
+const TER_PAD = 132;
+function terrainPad(mod) {
+  const S = TER_PAD;
+  const LW = 188;
+  const LH = 66;
+  const pad = h('canvas', { class: 'w-vector-pad w-terrain-pad', width: S * 2, height: S * 2 });
+  const lights = h('canvas', { class: 'w-terrain-lights', width: LW * 2, height: LH * 2 });
+  const name = h('div', { class: 'lcd ter-lcd' }, '');
+  const g = pad.getContext('2d');
+  const gl = lights.getContext('2d');
+  let last = null;
+  let lanes = null;
+  let shown = '';
+  let head = -1;
+  const inkOf = (el) => (el.isConnected ? getComputedStyle(el).getPropertyValue('--scope-line').trim() || '#ffb648' : '#ffb648');
+  const X = (u) => 8 + u * (S - 16);
+  const Y = (v) => 8 + (1 - v) * (S - 16);
+  const drawPad = (p) => {
+    const ink = inkOf(pad);
+    shown = pad.isConnected ? ink : '';
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    g.clearRect(0, 0, S, S);
+    g.strokeStyle = ink;
+    g.fillStyle = ink;
+    g.globalAlpha = 0.25;
+    g.lineWidth = 1;
+    g.strokeRect(X(0), Y(1), S - 16, S - 16);
+    const [sx, sy] = terrainSnap(p.x, p.y);
+    for (let j = 0; j < 5; j++) {
+      for (let i = 0; i < 5; i++) {
+        const u = i / 4;
+        const v = j / 4;
+        const near = Math.abs(u - sx) < 1e-6 && Math.abs(v - sy) < 1e-6;
+        g.globalAlpha = near ? 0.9 : 0.4;
+        g.beginPath();
+        g.arc(X(u), Y(v), near ? 3 : 2, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(X(p.x), Y(p.y), 8, 0, Math.PI * 2);
+    g.stroke();
+  };
+  const drawLights = () => {
+    if (!lanes) return;
+    const ink = inkOf(lights);
+    gl.setTransform(2, 0, 0, 2, 0, 0);
+    gl.clearRect(0, 0, LW, LH);
+    gl.fillStyle = ink;
+    gl.font = 'bold 9px monospace';
+    gl.textBaseline = 'middle';
+    gl.textAlign = 'center';
+    const cw = (LW - 14) / 16;
+    const rh = LH / 3;
+    lanes.forEach(({ chance }, r) => {
+      const cy = r * rh + rh / 2;
+      gl.globalAlpha = 0.7;
+      gl.fillText(['K', 'S', 'H'][r], 5, cy + 0.5);
+      chance.forEach((c, i) => {
+        const x = 14 + i * cw;
+        gl.globalAlpha = c > 0.1 ? 0.3 + 0.7 * c : i % 4 === 0 ? 0.2 : 0.1;
+        gl.fillRect(x + 1, cy - rh / 2 + 3, cw - 2, rh - 6);
+      });
+    });
+    if (head >= 0) {
+      gl.globalAlpha = 0.9;
+      gl.lineWidth = 1.5;
+      gl.strokeStyle = ink;
+      gl.strokeRect(14 + head * cw + 0.5, 1, cw - 1, LH - 2);
+    }
+    gl.globalAlpha = 1;
+  };
+  const at = (e) => {
+    const r = pad.getBoundingClientRect();
+    const k = (S - 16) / S;
+    const u = ((e.clientX - r.left) / r.width - 8 / S) / k;
+    const v = 1 - ((e.clientY - r.top) / r.height - 8 / S) / k;
+    return [Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v))];
+  };
+  const moveTo = (u, v) => {
+    setParam(mod.id, 'x', Number(u.toFixed(3)), { record: false });
+    setParam(mod.id, 'y', Number(v.toFixed(3)), { record: false });
+    const r = pad.getBoundingClientRect();
+    showTip(terrainName(u, v), r.left + r.width / 2, r.top - 6);
+  };
+  pad.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    pad.setPointerCapture(e.pointerId);
+    checkpoint();
+    moveTo(...at(e));
+  });
+  pad.addEventListener('pointermove', (e) => {
+    if (!pad.hasPointerCapture(e.pointerId)) return;
+    moveTo(...at(e));
+  });
+  const end = (e) => {
+    if (!pad.hasPointerCapture?.(e.pointerId)) return;
+    pad.releasePointerCapture(e.pointerId);
+    hideTip();
+  };
+  pad.addEventListener('pointerup', end);
+  pad.addEventListener('pointercancel', end);
+  pad.addEventListener('dblclick', (e) => {
+    e.stopPropagation();
+    hideTip();
+    const p = findModule(mod.id).params;
+    const [x, y] = terrainSnap(p.x, p.y);
+    checkpoint();
+    setParam(mod.id, 'x', x, { record: false });
+    setParam(mod.id, 'y', y, { record: false });
+  });
+  return {
+    el: h('div', { class: 'ctl ter-pad' }, h('div', { class: 'vec-screen' }, pad), h('div', { class: 'ter-side' }, name, lights)),
+    update(p) {
+      last = p;
+      lanes = terrainSteps(p);
+      name.textContent = terrainName(p.x, p.y);
+      drawPad(p);
+      drawLights();
+    },
+    tick(cycle, meta) {
+      const k = isPlaying() ? stepIndex(cycle, meta) : -1;
+      const recolor = pad.isConnected && last && shown !== inkOf(pad);
+      if (recolor) drawPad(last);
+      if (k !== head || recolor) {
+        head = k;
+        drawLights();
+      }
+    },
+  };
+}
+
 // VECTOR BASIC: MOTION picker (‹ name ›, click for the list) + DICE (new corner waves and a new path).
 function vectorMotion(mod) {
   const load = (vals) => {
@@ -1698,4 +1838,4 @@ function driftLanes() {
   };
 }
 
-export const WIDGETS = { tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+export const WIDGETS = { terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };

@@ -555,6 +555,10 @@ a { color: var(--accent); }
 .vec-pad .knob-val { min-width: 44px; }
 .w-vector-pad { display: block; width: 132px; height: 132px; border-radius: 4px; background: var(--scope); box-shadow: inset 0 1px 6px #000, 0 1px 0 rgba(255, 255, 255, 0.2); touch-action: none; cursor: crosshair; }
 .vec-motion .sel-disp { min-width: 72px; }
+.ter-pad { display: flex; flex-direction: row; gap: 8px; align-items: center; justify-content: center; }
+.ter-side { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.ter-lcd { padding: 4px 6px; text-align: center; font-size: 13px; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; }
+.w-terrain-lights { display: block; width: 188px; height: 66px; border-radius: 4px; background: var(--scope); box-shadow: inset 0 1px 6px #000, 0 1px 0 rgba(255, 255, 255, 0.2); }
 .module[data-type='vector'][data-face='basic'] .mod-row:has([data-param='t1']),
 .module[data-type='vector'][data-face='advanced'] .mod-row:has([data-widget='vectorMotion']) { display: none; }
 .pick.fe-dice { color: var(--accent); }

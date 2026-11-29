@@ -43,10 +43,10 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 
 ## Modules
 
-44 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
+45 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
 first table.
 
-### Strudel compatible (27)
+### Strudel compatible (28)
 
 These compile to plain Strudel: the code in the dock runs unchanged on strudel.cc.
 
@@ -58,6 +58,7 @@ These compile to plain Strudel: the code in the dock runs unchanged on strudel.c
 | DRIFT | Time | Music for Airports loops: each slice of the bar repeats on its own prime-length loop, locked to the CLOCK |
 | SEQ-16 | Rhythm | Sixteen-step trigger sequencer with rests and x2 / x4 rolls |
 | BEATS | Rhythm | Four-lane, sixteen-step drum grid with a drum-machine bank picker |
+| TERRAIN | Rhythm | Drum map: drag a puck across 25 grooves to morph between them, FILL decides how busy each drum is |
 | EUCLID | Rhythm | Spreads a number of hits as evenly as possible over a number of steps |
 | MELODY | Pitch | Up to sixteen-step note sequencer locked to a scale |
 | ARP | Pitch | Plays a four-chord progression one note at a time |
