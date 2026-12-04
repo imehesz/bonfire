@@ -518,6 +518,18 @@ a { color: var(--accent); }
 .mel-col .knob-scale { padding: 2px; }
 .mel-col .knob-scale::before { display: none; }
 .step.gate { width: 22px; height: 22px; }
+/* MELODY KEYS: the steps hide and a little piano takes their place, always one step-row tall */
+.mel-keys { display: none; position: relative; grid-column: 1 / -1; height: 70px; margin: 4px 0; border-radius: 3px; overflow: hidden; background: #0c0c0c; }
+.w-melody.keys-on .mel-col { display: none; }
+.w-melody.keys-on .mel-keys { display: block; }
+.mk { position: absolute; top: 0; box-sizing: border-box; }
+.mk.w { height: 100%; background: #ece6da; border: 1px solid #0c0c0c; border-radius: 0 0 2px 2px; }
+.mk.b { height: 60%; background: #1b1b1b; border-radius: 0 0 2px 2px; z-index: 1; }
+.mk span { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 7px; line-height: 1; color: #555; font-family: var(--font-display); }
+.mk.w.used { background: color-mix(in srgb, var(--accent) 45%, #ece6da); }
+.mk.b.used { background: color-mix(in srgb, var(--accent) 65%, #1b1b1b); }
+.mk.hot { background: var(--accent) !important; box-shadow: 0 0 8px var(--accent); z-index: 2; }
+.mk.b.hot { z-index: 3; }
 .w-arp { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .arp-ladder { width: 240px; height: 44px; border-radius: 4px; background: rgba(0, 0, 0, 0.12); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2); }
 .arp-bar { fill: var(--panel-dim); opacity: 0.55; }

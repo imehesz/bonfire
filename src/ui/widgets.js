@@ -2,7 +2,7 @@
 import { checkpoint, findModule, getPatch, setParam } from '../core/store.js';
 import { bjorklund, rand } from '@strudel/core';
 import { analysers, fridgeState, fridgeToggle, isPlaying, stutterPress, stutterState } from '../core/engine.js';
-import { DRUM_SOUNDS, chordNumeral } from '../core/music.js';
+import { DRUM_SOUNDS, ROOTS, chordNumeral, scaleSteps } from '../core/music.js';
 import { ARP_SLOTS, CHAIN_INPUTS, CHAIN_SLOTS, CHORD_MOODS, CHORD_PRESETS, CHORD_QUALITIES, CHORD_SLOTS, OCT_MAX, TURING_BITS, arpOrder, beats, chordPlan, randomBits, turingStatus } from '../modules/sources.js';
 import { FENV_PRESETS, khaozPath } from '../modules/processors.js';
 import { CHOP_STEPS } from '../modules/voices.js';
@@ -233,9 +233,15 @@ function melody(mod) {
     cols.push({ col, knob, num, gate });
     el.append(col);
   }
+  const piano = melodyPiano();
+  el.append(piano.el);
+  let last = null;
   return {
     el,
     update(p) {
+      last = p;
+      el.classList.toggle('keys-on', !!p.keys);
+      if (p.keys) piano.update(p);
       cols.forEach((c, i) => {
         c.knob.update(p.degrees[i] ?? 0);
         c.num.textContent = p.gates[i] ? p.degrees[i] ?? 0 : '–';
@@ -252,6 +258,72 @@ function melody(mod) {
         c.col.classList.toggle('play', i === k);
         c.col.classList.toggle('rec', i === rec);
       });
+      if (last?.keys) piano.play(last, k);
+    },
+  };
+}
+
+// MELODY's KEYS view: a little piano over the steps (display only). The keys the
+// melody uses glow softly, the one sounding right now glows bright, every C is
+// labelled with its octave so the spot is easy to find on a real keyboard.
+const BLACK_PCS = new Set([1, 3, 6, 8, 10]);
+const melodyMidi = (p, deg) => {
+  const st = scaleSteps(p.scale);
+  const n = st.length;
+  const o = Math.floor(deg / n);
+  return (p.octave + 1) * 12 + ROOTS.indexOf(p.root) + o * 12 + st[deg - o * n];
+};
+function melodyPiano() {
+  const el = h('div', { class: 'mel-keys' });
+  let keys = new Map();
+  let sig = '';
+  let lit = null;
+  const build = (start, octs) => {
+    el.textContent = '';
+    keys = new Map();
+    const end = start + octs * 12;
+    let whites = 0;
+    for (let m = start; m <= end; m++) if (!BLACK_PCS.has(m % 12)) whites++;
+    const w = 100 / whites;
+    let wi = 0;
+    for (let m = start; m <= end; m++) {
+      const pc = m % 12;
+      let k;
+      if (BLACK_PCS.has(pc)) {
+        k = h('div', { class: 'mk b', style: { left: `${wi * w - w * 0.3}%`, width: `${w * 0.6}%` } });
+      } else {
+        k = h('div', { class: 'mk w', style: { left: `${wi * w}%`, width: `${w}%` } },
+          pc === 0 ? h('span', {}, `C${m / 12 - 1}`) : null);
+        wi++;
+      }
+      keys.set(m, k);
+      el.append(k);
+    }
+  };
+  return {
+    el,
+    update(p) {
+      const used = [];
+      for (let i = 0; i < p.length; i++) if (p.gates[i]) used.push(melodyMidi(p, p.degrees[i] ?? 0));
+      // from the C at or below the root (or the lowest note), at least 3 octaves, more if the notes need it
+      const lo = Math.min((p.octave + 1) * 12, ...used);
+      const start = lo - (lo % 12);
+      const hi = Math.max(start, ...used);
+      const octs = Math.max(3, Math.ceil((hi - start + 1) / 12));
+      if (`${start}/${octs}` !== sig) {
+        sig = `${start}/${octs}`;
+        lit = null;
+        build(start, octs);
+      }
+      const set = new Set(used);
+      keys.forEach((k, m) => k.classList.toggle('used', set.has(m)));
+    },
+    play(p, k) {
+      const m = k >= 0 && k < p.length && p.gates[k] ? melodyMidi(p, p.degrees[k] ?? 0) : null;
+      if (m === lit) return;
+      if (lit != null) keys.get(lit)?.classList.remove('hot');
+      lit = m;
+      if (m != null) keys.get(m)?.classList.add('hot');
     },
   };
 }

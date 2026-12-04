@@ -145,10 +145,12 @@ export const melody = {
     octave: { kind: 'knob', label: 'OCT', min: 1, max: 6, default: 3, step: 1, structural: true },
     // default stays 8: saved patches omit default params, so a new default would change old songs
     length: { kind: 'knob', label: 'LENGTH', min: 1, max: 16, default: 8, step: 1, structural: true },
+    // display only: shows a little piano over the steps, never reaches the code
+    keys: { kind: 'toggle', label: 'KEYS', default: false },
   },
   inputs: { clk: { type: 'clock', label: 'CLK' } },
   outputs: { pitch: { type: 'pitch', label: 'PITCH' } },
-  layout: [['widget:melody'], ['root', 'scale'], ['octave', 'length', 'in:clk', 'out:pitch']],
+  layout: [['widget:melody'], ['root', 'scale'], ['octave', 'length', 'keys', 'in:clk', 'out:pitch']],
   compile(ctx) {
     const { degrees, gates, root, scale, octave, length } = ctx.p;
     const dur = (ctx.in('clk') ?? 1 / 8) * length;
