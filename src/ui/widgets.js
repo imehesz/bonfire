@@ -755,8 +755,8 @@ function euclidRing(mod) {
   };
 }
 
-// OCTAVE: big LCD with the shift in octaves. The DOWN / UP push buttons arrive as actions;
-// double-click the screen to go back to 0.
+// OCTAVE: big LCD with the shift in octaves ("0 & +1" when DOUBLE keeps the original too).
+// The DOWN / UP push buttons arrive as actions; double-click the screen to go back to 0.
 function octaveShift(mod) {
   const el = h('div', { class: 'lcd big oct editable', title: 'double-click to reset to 0' });
   const set = (v) => {
@@ -768,7 +768,14 @@ function octaveShift(mod) {
   el.addEventListener('dblclick', (e) => { e.stopPropagation(); set(0); });
   return {
     el,
-    update: (p) => { const v = p.oct ?? 0; el.textContent = v > 0 ? `+${v}` : String(v); },
+    update: (p) => {
+      const v = p.oct ?? 0;
+      const s = v > 0 ? `+${v}` : String(v);
+      // DOUBLE: the original (0) plays too
+      const dbl = !!p.double && v !== 0;
+      el.textContent = dbl ? `0 & ${s}` : s;
+      el.classList.toggle('dbl', dbl);
+    },
     action: (spec) => set((findModule(mod.id)?.params.oct ?? 0) + (spec === 'up' ? 1 : -1)),
     tick() {},
   };

@@ -419,6 +419,8 @@ a { color: var(--accent); }
   text-shadow: 0 0 6px color-mix(in srgb, var(--display-text) 55%, transparent);
 }
 .lcd.big { font-size: 28px; padding: 3px 10px; min-width: 84px; text-align: center; letter-spacing: 0.05em; }
+/* OCTAVE with DOUBLE on reads "0 & +1": smaller type on one line, same box height */
+.lcd.big.oct.dbl { font-size: 17px; white-space: nowrap; line-height: calc(28px * 1.2); letter-spacing: 0; }
 .sel-body { display: flex; align-items: center; gap: 1px; }
 .sel-disp { font-size: 11px; padding: 4px 6px; min-width: 64px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sel-arrow { border: 0; background: transparent; color: var(--panel-text); font-size: 15px; padding: 0 2px; line-height: 1; font-weight: 700; }

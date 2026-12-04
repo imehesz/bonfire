@@ -66,7 +66,7 @@ These compile to plain Strudel: the code in the dock runs unchanged on strudel.c
 | ARP | Pitch | Plays a four-chord progression one note at a time |
 | CHORDS | Pitch | Chord progressions: pick a mood (BASIC) or build your own (ADVANCED) |
 | TURING | Pitch | Random looping sequencer: lets melodies mutate, then KEEP locks the one you like |
-| OCTAVE | Pitch | Shifts every note passing through it up or down by octaves |
+| OCTAVE | Pitch | Shifts every note passing through it up or down by octaves; DOUBLE plays the original and the shifted copy together |
 | VOICE | Sound | The basic sound maker: an oscillator or any sample from the library |
 | SUB DRONE | Sound | Huge, slow, deep bass drone (sub sine plus detuned saws) |
 | THEREMIN | Sound | Gliding lead with vibrato, the 1950s sci-fi sound |

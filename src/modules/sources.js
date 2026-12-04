@@ -1,5 +1,5 @@
 // Timing + event sources: CLOCK, SEQ-16, BEATS, MELODY, ARP, CHORDS, EUCLID, CHAIN, TURING, OCTAVE.
-import { fn, mini, obj } from '../core/expr.js';
+import { fn, lambda, mini, obj } from '../core/expr.js';
 import { BANKS, DRUM_SOUNDS, ROOTS, SCALES, bankLabel, midiToNote, pcName, scaleArg, scaleLength, scaleSteps, useSharps } from '../core/music.js';
 import { miniExpr, num, setIf, stepToken, timed } from './helpers.js';
 
@@ -603,21 +603,33 @@ export const octave = {
   title: 'Octave Shifter',
   category: 'Pitch',
   hp: 8,
-  description: 'Moves every note that passes through it up or down by whole octaves. Put it on a pitch cable (after a MELODY, CHAIN, ARP or CHORDS, before the VOICE) and press UP or DOWN: the screen shows how many octaves it shifts (-3 to +3). One OCTAVE after a CHAIN moves the whole part at once, so you never touch the OCT knob on each MELODY, and it can take a MELODY below its root. Patch an LFO into CV for octave jumps: the CV adds up to RANGE more octaves on top of the screen value (SQUARE = flip between two octaves, RAND = random jumps).',
+  description: 'Moves every note that passes through it up or down by whole octaves. Put it on a pitch cable (after a MELODY, CHAIN, ARP or CHORDS, before the VOICE) and press UP or DOWN: the screen shows how many octaves it shifts (-3 to +3). One OCTAVE after a CHAIN moves the whole part at once, so you never touch the OCT knob on each MELODY, and it can take a MELODY below its root. DOUBLE keeps the original notes too, so you hear the melody AND its octave copy together (a thicker, doubled sound); MIX is how loud the copy is. At 0 there is nothing to double. Patch an LFO into CV for octave jumps: the CV adds up to RANGE more octaves on top of the screen value (SQUARE = flip between two octaves, RAND = random jumps); with DOUBLE on only the copy jumps.',
   params: {
     oct: { kind: 'data', default: 0 },
     range: { kind: 'knob', label: 'RANGE', min: 1, max: OCT_MAX, default: 1, step: 1, size: 'sm', unit: 'oct' },
+    double: { kind: 'toggle', label: 'DOUBLE', default: false, structural: true },
+    mix: { kind: 'knob', label: 'MIX', min: 0, max: 1, default: 0.7, size: 'sm' },
   },
   inputs: { in: { type: 'pitch', label: 'IN' }, cv: { type: 'cv', label: 'CV' } },
   outputs: { out: { type: 'pitch', label: 'OUT' } },
   actions: { down: { label: 'DOWN' }, up: { label: 'UP' } },
-  layout: [['widget:octaveShift'], ['down', 'up'], ['range'], ['in:in', 'in:cv', 'out:out']],
+  layout: [['widget:octaveShift'], ['down', 'up'], ['double'], ['range', 'mix'], ['in:in', 'in:cv', 'out:out']],
   compile(ctx) {
     const e = ctx.in('in');
     if (!e) return { out: null };
-    const { oct, range } = ctx.p;
+    const { oct, range, double, mix } = ctx.p;
     const cv = ctx.in('cv');
-    if (cv) return { out: e.call('add', fn('note', cv.call('range', num(oct), num(oct + range)).call('round').call('mul', num(12)))) };
-    return { out: e.callIf(oct !== 0, 'add', fn('note', num(oct * 12))) };
+    const shift = cv
+      ? fn('note', cv.call('range', num(oct), num(oct + range)).call('round').call('mul', num(12)))
+      : oct !== 0 ? fn('note', num(oct * 12)) : null;
+    if (!shift) return { out: e };
+    if (!double) return { out: e.call('add', shift) };
+    // DOUBLE: the original plays on and a shifted copy rides on top. mul on a missing
+    // velocity sets it, so the copy is MIX loud whether or not the notes carry a velocity.
+    const copy = lambda((x) => {
+      const c = x.call('add', shift);
+      return mix < 0.995 ? c.call('mul', fn('velocity', num(mix, 2))) : c;
+    });
+    return { out: e.call('superimpose', copy) };
   },
 };
