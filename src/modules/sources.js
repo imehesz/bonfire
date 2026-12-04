@@ -633,3 +633,65 @@ export const octave = {
     return { out: e.call('superimpose', copy) };
   },
 };
+
+// HARMONY: a second voice singing along, a 3rd / 5th / 6th away, IN KEY. Strudel's own
+// scaleTranspose throws on note numbers (anything after an OCTAVE), on notes outside the
+// scale and on notes without one, so a small helper does it: it reads the scale every
+// MELODY / ARP / CHORDS note carries (hap.context.scale, e.g. "C3 harmonic minor"), finds
+// the note's degree (an out-of-key note keeps its offset from the degree below) and steps
+// along the scale. No scale, or CHROMA: a fixed number of semitones instead.
+const HARMONY_INTERVALS = [
+  { v: 'sweet', l: 'SWEET', steps: 2, semis: 3 }, // a 3rd
+  { v: 'power', l: 'POWER', steps: 4, semis: 7 }, // a 5th
+  { v: 'open', l: 'OPEN', steps: 5, semis: 8 }, // a 6th
+];
+const harmonyHelper = () => {
+  // single quotes only: Strudel's transpiler turns every "double-quoted" string into mini-notation
+  const table = SCALES.filter(([v]) => v !== 'chromatic').map(([v]) => `'${v.replace(/:/g, ' ')}': [${scaleSteps(v).join(', ')}]`).join(', ');
+  return `// HARMONY: each note moved a number of scale steps, in the key it was written in
+register('harmony', (steps, semis, pat) => pat.filterValues((v) => v != null && v.note != null).withHap((h) => {
+  const SC = { ${table} }
+  const m = typeof h.value.note === 'number' ? h.value.note : noteToMidi(h.value.note)
+  const parts = typeof h.context.scale === 'string' ? h.context.scale.split(/[ :]+/) : []
+  const iv = SC[parts.slice(1).join(' ')]
+  const ton = /^([A-Ga-g])([#b]*)/.exec(parts[0] || '')
+  if (!iv || !ton) return h.withValue((v) => ({ ...v, note: m + semis }))
+  const mod = (a, b) => ((a % b) + b) % b
+  const t = 'C D EF G A B'.indexOf(ton[1].toUpperCase()) + (ton[2].split('#').length - 1) - (ton[2].split('b').length - 1)
+  const rel = mod(m - t, 12)
+  let i = iv.length - 1
+  while (iv[i] > rel) i--
+  const d = i + steps
+  return h.withValue((v) => ({ ...v, note: m - rel + iv[mod(d, iv.length)] + 12 * Math.floor(d / iv.length) + rel - iv[i] }))
+}))`;
+};
+
+export const harmony = {
+  type: 'harmony',
+  name: 'HARMONY',
+  title: 'Harmony Voice',
+  category: 'Pitch',
+  hp: 8,
+  description: 'Adds a second voice that sings along with every note, like a backing singer or a second guitar. Put it on a pitch cable (after a MELODY, CHAIN, ARP or OCTAVE, before the VOICE). SWEET is the classic pretty harmony (a 3rd), POWER is the strong rock sound (a 5th), OPEN is wider and softer (a 6th). UP puts the harmony above the melody, DOWN below it. It always stays in the key of the MELODY, so it never clashes; on the CHROMA scale there is no key to follow, so it moves by a fixed distance instead (SWEET 3, POWER 7, OPEN 8 half-steps). MIX is how loud the harmony is. Every note becomes two, so it is best on leads and bass lines.',
+  params: {
+    interval: { kind: 'switch', label: 'SOUND', options: HARMONY_INTERVALS.map(({ v, l }) => ({ v, l })), default: 'sweet', structural: true },
+    dir: { kind: 'switch', label: 'WHERE', options: [{ v: 'up', l: 'UP' }, { v: 'down', l: 'DOWN' }], default: 'up', structural: true },
+    mix: { kind: 'knob', label: 'MIX', min: 0, max: 1, default: 0.7 },
+  },
+  inputs: { in: { type: 'pitch', label: 'IN' } },
+  outputs: { out: { type: 'pitch', label: 'OUT' } },
+  layout: [['interval'], ['dir'], ['mix'], ['in:in', 'out:out']],
+  compile(ctx) {
+    const e = ctx.in('in');
+    if (!e) return { out: null };
+    const { interval, dir, mix } = ctx.p;
+    const iv = HARMONY_INTERVALS.find((x) => x.v === interval) ?? HARMONY_INTERVALS[0];
+    const sign = dir === 'down' ? -1 : 1;
+    ctx.prelude('harmony', harmonyHelper());
+    const copy = lambda((x) => {
+      const c = x.call('harmony', num(sign * iv.steps), num(sign * iv.semis));
+      return mix < 0.995 ? c.call('mul', fn('velocity', num(mix, 2))) : c;
+    });
+    return { out: e.call('superimpose', copy) };
+  },
+};

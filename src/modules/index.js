@@ -2,7 +2,7 @@
 // { type, name, title, category, hp, description, params, inputs, outputs,
 //   layout, compile(ctx) -> { [outputId]: value } }
 // See README.md "Writing a module" for the full contract.
-import { arp, beats, chain, chords, clock, euclid, melody, octave, seq, turing } from './sources.js';
+import { arp, beats, chain, chords, clock, euclid, harmony, melody, octave, seq, turing } from './sources.js';
 import { chopper, drone, sampler, theremin, voice } from './voices.js';
 import { acid, drum, fm4, fold, fridge, grain, growl, halo, hoover, mirage, modal, reso, scorch, string, stutter, vector } from './forge.js';
 import { duck, fenv, filter, fx, khaoz, lfo, mixer, output, tape, vandal, vintage } from './processors.js';
@@ -14,7 +14,7 @@ import { talk } from './talk.js';
 import { swirl } from './swirl.js';
 
 export const MODULES = Object.fromEntries(
-  [clock, gears, chain, tide, drift, seq, beats, terrain, euclid, fork, melody, arp, chords, turing, octave, voice, drone, theremin, sampler, chopper, vandal, filter, fenv, fx, vintage, talk, swirl, tape, fridge, halo, stutter, mirage, scorch, reso, lfo, khaoz, duck, mixer, output, string, growl, fold, acid, modal, hoover, drum, grain, fm4, vector].map((m) => [m.type, m]),
+  [clock, gears, chain, tide, drift, seq, beats, terrain, euclid, fork, melody, arp, chords, turing, octave, harmony, voice, drone, theremin, sampler, chopper, vandal, filter, fenv, fx, vintage, talk, swirl, tape, fridge, halo, stutter, mirage, scorch, reso, lfo, khaoz, duck, mixer, output, string, growl, fold, acid, modal, hoover, drum, grain, fm4, vector].map((m) => [m.type, m]),
 );
 
 export const CATEGORY_ORDER = ['Time', 'Rhythm', 'Pitch', 'Sound', 'Mangle', 'Shape', 'Modulate', 'Mix', 'Bonfire Only'];
