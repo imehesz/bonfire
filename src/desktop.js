@@ -13,6 +13,7 @@ import { h, menu, modal, readout, toast } from './ui/dom.js';
 import { randomName } from './core/names.js';
 import { zip } from './core/zip.js';
 import { globalMenuItems, markMidi, midiButton, setRecordAction } from './ui/midi.js';
+import { readMeter } from './core/perfmeter.js';
 
 const SOURCE_URL = 'https://github.com/imehesz/bonfirestack';
 const COFFEE_URL = 'https://buymeacoffee.com/imehesz';
@@ -211,6 +212,67 @@ const cablesBtn = h('button', {
 }, cablesLed, 'CABLES');
 syncCablesBtn();
 
+// ---------------- load meter (how hard the browser is working) ----------------
+// Each figure turns amber / red past its limit; click for what they mean.
+const meterCells = {};
+const meterCell = (key, label) => (meterCells[key] = h('span', { class: 'pm-cell' }, h('b', {}, label), h('i', {}, '–')));
+const loadMeter = h('button', {
+  class: 'lcd tb-meter', title: 'Load meter: click for what the numbers mean', onclick: () => showMeterHelp(),
+}, meterCell('ui', 'UI'), meterCell('voices', 'VOICES'), meterCell('late', 'LATE'), meterCell('audio', 'AUDIO'), meterCell('glitch', 'GLITCH'), meterCell('cpu', 'CPU'));
+const level = (v, warn, bad) => (v >= bad ? 'bad' : v >= warn ? 'warn' : 'ok');
+const CPU_LEVEL = { nominal: 'ok', fair: 'ok', serious: 'warn', critical: 'bad' };
+function showMeter() {
+  const m = readMeter();
+  const set = (key, text, lvl) => {
+    const cell = meterCells[key];
+    cell.hidden = text == null; // figures this browser can't measure stay out of the way
+    if (text == null) return;
+    cell.lastChild.textContent = text;
+    cell.dataset.level = lvl;
+  };
+  set('ui', `${Math.round(m.ui)}ms`, level(m.ui, 25, 50));
+  set('voices', String(m.voices), level(m.voices, 64, 110));
+  set('late', String(m.late), m.late ? 'bad' : 'ok');
+  set('audio', m.audio == null ? null : `${Math.round(m.audio * 100)}%`, level(m.audio ?? 0, 0.6, 0.85));
+  set('glitch', m.glitch == null ? null : String(m.glitch), m.glitch ? 'bad' : 'ok');
+  set('cpu', m.cpu == null ? null : m.cpu.toUpperCase(), CPU_LEVEL[m.cpu] ?? 'ok');
+}
+setInterval(showMeter, 250);
+showMeter();
+
+// The topbar info slot shows ONE of: the load meter (default) or the knob readout + version.
+// The ⇄ button switches; the choice is remembered.
+let topInfo = 'meter';
+try {
+  topInfo = localStorage.getItem('bonfire.topInfo') === 'readout' ? 'readout' : 'meter';
+} catch { /* ignore */ }
+const infoToggle = h('button', {
+  class: 'tb icon info-toggle', title: 'Switch between the load meter and the knob readout', onclick: () => setTopInfo(topInfo === 'meter' ? 'readout' : 'meter'),
+}, '⇄');
+function setTopInfo(which) {
+  topInfo = which;
+  loadMeter.hidden = which !== 'meter';
+  readout.hidden = which !== 'readout';
+  try {
+    localStorage.setItem('bonfire.topInfo', which);
+  } catch { /* ignore */ }
+}
+const infoSlot = h('div', { class: 'tb-info' }, infoToggle, loadMeter, readout);
+setTopInfo(topInfo);
+function showMeterHelp() {
+  const row = (name, text) => h('p', {}, h('b', {}, name), ' ', text);
+  const dlg = modal(h('div', { class: 'meter-help' },
+    h('h2', {}, 'LOAD METER'),
+    row('UI', 'the longest the page froze in the last 2 seconds. The music is planned only 0.1 s ahead on this same thread, so past ~50 ms notes start coming in late. Big patches, the CODE tab open and lots of animated modules all add to it.'),
+    row('VOICES', 'notes sounding right now (an estimate). Around 128 the oldest ones get cut off.'),
+    row('LATE', 'notes in the last 10 seconds that arrived too late and were skipped: the gaps you hear. If this goes up, the page (UI) is too busy.'),
+    row('AUDIO', 'how busy the sound thread is (only in browsers that report it). Near 100% you get crackles: too many voices, big reverbs or heavy modules.'),
+    row('GLITCH', 'sound dropouts in the last 10 seconds (only in browsers that report it).'),
+    row('CPU', 'how loaded the whole computer is: NOMINAL, FAIR, SERIOUS, CRITICAL (Chrome / Edge only).'),
+    h('p', { class: 'meter-help-dim' }, 'Green = fine, amber = getting close, red = you will hear it.'),
+    h('div', { class: 'confirm-actions' }, h('button', { class: 'btn accent', onclick: () => dlg.close() }, 'OK'))), { className: 'modal-confirm' });
+}
+
 const topbar = h('header', { class: 'topbar' },
   h('button', { class: 'brand', title: 'About Bonfire STACK', onclick: () => showSplash() }, h('img', { src: 'brand/logo.png', alt: 'Bonfire STACK' })),
   playBtn,
@@ -224,7 +286,7 @@ const topbar = h('header', { class: 'topbar' },
     h('button', { class: 'tb', onclick: (e) => skinMenu(e.currentTarget) }, 'SKIN ▾'),
     cablesBtn,
     midiButton,
-    readout),
+    infoSlot),
   h('div', { class: 'tb-right' },
     h('button', { class: 'tb icon', title: 'Undo (Ctrl+Z)', onclick: store.undoChange }, '↶'),
     h('button', { class: 'tb icon', title: 'Redo (Ctrl+Shift+Z)', onclick: store.redoChange }, '↷'),

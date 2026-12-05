@@ -8,6 +8,7 @@ import { initStrudel } from './strudel.js';
 import { busFxEvents, fridgeReset, fridgeState, fridgeToggle, loadForge, routeTape, stutterOff, stutterOn, stutterState } from './forge-audio.js';
 
 export { fridgeReset, fridgeState, fridgeToggle, stutterState };
+import { noteOut, resetMeter, startMeter } from './perfmeter.js';
 import { registerSoundfonts } from '@strudel/soundfonts';
 import dirtSubset from './dirt-subset.json';
 
@@ -56,6 +57,7 @@ export function boot() {
       const send = (h) => {
         const tape = h.value?.bus != null;
         if (tape) routeTape(h.value);
+        noteOut(rest[3], rest[1], h.value); // load meter: voices + late notes (rest = deadline, duration, cps, t)
         const done = webaudioOutput(h, ...rest);
         if (tape) Promise.resolve(done).then(() => routeTape(h.value), () => {});
         return done;
@@ -92,6 +94,7 @@ export async function unlockAudio() {
   await loadForge(); // Bonfire-only sounds (STRING, ...)
   await boot();
   attachOutputStage();
+  startMeter();
 }
 
 async function evaluateNow(code) {
@@ -125,6 +128,7 @@ export function setCode(code, { immediate = false } = {}) {
 export async function play() {
   await unlockAudio();
   playing = true;
+  resetMeter();
   emit();
   await evaluateNow(lastCode);
 }

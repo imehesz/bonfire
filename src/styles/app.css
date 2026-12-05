@@ -463,6 +463,28 @@ a { color: var(--accent); }
 .tb-nav { flex: 1 1 auto; min-width: 0; }
 .tb-readout { flex: 1 1 0; min-width: 0; margin-right: 8px; box-sizing: border-box; height: 24px; line-height: 24px; padding: 0 8px; margin-left: 4px; font-size: 12px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1439px) { .tb-readout { display: none; } } /* squeezed to a sliver below this */
+/* topbar info slot: ⇄ switches between the load meter and the knob readout (one shown at a time) */
+.tb-info { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2px; }
+.tb-info .tb-readout { margin-left: 0; }
+.tb-meter[hidden], .tb-readout[hidden] { display: none; }
+.info-toggle { flex: none; font-size: 14px; }
+@media (max-width: 1439px) {
+  .info-toggle { display: none; } /* the readout doesn't fit here: meter only */
+  .tb-info .tb-meter[hidden] { display: flex; }
+}
+/* load meter: UI / VOICES / LATE / AUDIO / GLITCH / CPU, each green / amber / red */
+.tb-meter { display: flex; gap: 10px; align-items: center; height: 26px; padding: 0 9px; margin-right: 8px; min-width: 0; overflow: hidden; font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; cursor: pointer; font-variant-numeric: tabular-nums; }
+.pm-cell { display: inline-flex; gap: 4px; align-items: baseline; }
+.pm-cell[hidden] { display: none; }
+.pm-cell b { font-weight: 400; opacity: 0.6; }
+.pm-cell i { font-style: normal; min-width: 2.6em; text-align: right; }
+.pm-cell[data-level='warn'] i { color: #ffb02e; }
+.pm-cell[data-level='bad'] i { color: #ff4a3d; }
+@media (max-width: 1279px) { .pm-cell b { display: none; } } /* narrow screens: numbers only */
+.meter-help h2 { margin: 0 0 14px; font-size: 18px; letter-spacing: 0.12em; }
+.meter-help p { margin: 0 0 10px; font-size: 14px; line-height: 1.45; }
+.meter-help b { letter-spacing: 0.08em; color: var(--accent); }
+.meter-help .meter-help-dim { color: var(--ui-dim); margin-bottom: 16px; }
 .cable path { fill: none; stroke-linecap: round; }
 .cable .c-shadow { stroke: rgba(0, 0, 0, 0.35); stroke-width: calc(var(--cable-width) + 3px); transform: translate(2px, 5px); }
 .cable .c-main { stroke: var(--c); stroke-width: var(--cable-width); opacity: var(--cable-opacity); pointer-events: stroke; cursor: pointer; }
