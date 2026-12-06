@@ -2,7 +2,7 @@
 import { checkpoint, findModule, getPatch, setParam } from '../core/store.js';
 import { bjorklund, rand } from '@strudel/core';
 import { analysers, fridgeState, fridgeToggle, isPlaying, stutterPress, stutterState } from '../core/engine.js';
-import { DRUM_SOUNDS, ROOTS, chordNumeral, scaleSteps } from '../core/music.js';
+import { DRUM_SOUNDS, ROOTS, chordNumeral, midiToNote, scaleSteps } from '../core/music.js';
 import { ARP_SLOTS, CHAIN_INPUTS, CHAIN_SLOTS, CHORD_MOODS, CHORD_PRESETS, CHORD_QUALITIES, CHORD_SLOTS, OCT_MAX, TURING_BITS, arpOrder, beats, chordPlan, randomBits, turingStatus } from '../modules/sources.js';
 import { FENV_PRESETS, khaozPath } from '../modules/processors.js';
 import { CHOP_STEPS } from '../modules/voices.js';
@@ -10,6 +10,7 @@ import { driftLoops, driftRepeat } from '../modules/time.js';
 import { terrainName, terrainSnap, terrainSteps } from '../modules/terrain.js';
 import { forkKeepAt, forkSeed } from '../modules/fork.js';
 import { logicMode } from '../modules/logic.js';
+import { breatheLevel, breathePlan } from '../modules/breathe.js';
 import { GEAR_CHANNELS, gearChannel } from '../modules/gears.js';
 import { TALK_SLOTS, VOWELS, talkSlots as talkUsed } from '../modules/talk.js';
 import { FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPresetParams, vectorCurve, vectorMotionParams, vectorPoints } from '../modules/forge.js';
@@ -826,6 +827,61 @@ function euclidRing(mod) {
     tick(cycle, meta) {
       const k = stepIndex(cycle, meta);
       dots.forEach((d, i) => d.classList.toggle('play', i === k));
+    },
+  };
+}
+
+// BREATHE: one light per voice, as tall as that voice is loud right now, with its note under it
+// (a dash when it follows a patched chord). Ink colour is read once per update, not per frame.
+function breatheLights(mod) {
+  const W = 200;
+  const H = 46;
+  const c = h('canvas', { class: 'w-breathe', width: W * 2, height: H * 2 });
+  const g = c.getContext('2d');
+  let plan = [];
+  let follow = false;
+  let ink = '';
+  let shown = '';
+  const draw = (cycle) => {
+    if (!ink && c.isConnected) ink = getComputedStyle(c).getPropertyValue('--scope-line').trim() || '#ffb648';
+    const col = ink || '#ffb648';
+    const key = cycle == null ? 'idle' : String(Math.round(cycle * 48));
+    if (key === shown) return;
+    shown = key;
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = col;
+    g.font = 'bold 9px monospace';
+    g.textAlign = 'center';
+    const n = Math.max(1, plan.length);
+    const cw = W / 8;
+    const x0 = (W - n * cw) / 2;
+    const top = 4;
+    const bh = H - 18;
+    plan.forEach((v, i) => {
+      const lvl = cycle == null ? 0 : breatheLevel(v, cycle);
+      const x = x0 + i * cw + 4;
+      g.globalAlpha = 0.14;
+      g.fillRect(x, top, cw - 8, bh);
+      g.globalAlpha = 0.35 + 0.65 * lvl;
+      const hh = Math.max(2, bh * lvl);
+      g.fillRect(x, top + bh - hh, cw - 8, hh);
+      g.globalAlpha = 0.8;
+      g.fillText(follow ? '–' : midiToNote(v.midi).replace(/\d+$/, ''), x + (cw - 8) / 2, H - 4);
+    });
+    g.globalAlpha = 1;
+  };
+  return {
+    el: h('div', { class: 'ctl breathe-box' }, c),
+    update(p) {
+      plan = breathePlan(p);
+      follow = getPatch().cables.some((k) => k.to.m === mod.id && k.to.j === 'pitch');
+      ink = '';
+      shown = '';
+      draw(null);
+    },
+    tick(cycle) {
+      draw(isPlaying() ? cycle : null);
     },
   };
 }
@@ -2340,4 +2396,4 @@ function autoLane(mod) {
   };
 }
 
-export const WIDGETS = { autoLane, talkSlots, gearsDots, forkLights, logicVenn, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+export const WIDGETS = { autoLane, talkSlots, gearsDots, forkLights, logicVenn, breatheLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };

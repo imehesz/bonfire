@@ -43,10 +43,10 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 
 ## Modules
 
-52 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
+53 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
 first table.
 
-### Strudel compatible (35)
+### Strudel compatible (36)
 
 These compile to plain Strudel: the code in the dock runs unchanged on strudel.cc.
 
@@ -71,6 +71,7 @@ These compile to plain Strudel: the code in the dock runs unchanged on strudel.c
 | HARMONY | Pitch | Adds an in-key harmony voice (SWEET 3rd, POWER 5th, OPEN 6th) above or below every note |
 | VOICE | Sound | The basic sound maker: an oscillator or any sample from the library |
 | SUB DRONE | Sound | Huge, slow, deep bass drone (sub sine plus detuned saws) |
+| BREATHE | Sound | A chord that plays itself: up to 8 voices swelling in and fading out on their own slow loops; own chord or follows CHORDS |
 | THEREMIN | Sound | Gliding lead with vibrato, the 1950s sci-fi sound |
 | SAMPLER | Sound | Sample player: one-shot, looped to a number of bars, or sliced |
 | CHOPPER | Sound | Cuts a sample into slices and sequences them step by step |

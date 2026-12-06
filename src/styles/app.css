@@ -624,6 +624,7 @@ a { color: var(--accent); }
 
 .w-euclid { width: 96px; height: 96px; }
 .w-logic { width: 132px; height: 84px; }
+.w-breathe { display: block; width: 200px; height: 46px; border-radius: 4px; background: var(--scope); box-shadow: inset 0 1px 6px #000, 0 1px 0 rgba(255, 255, 255, 0.2); }
 .w-logic .lg-on { fill: var(--led); opacity: 0.85; }
 .w-logic .lg-off { fill: var(--panel-dim); opacity: 0.12; }
 .w-logic .lg-edge { fill: none; stroke: var(--panel-dim); stroke-width: 1.2; }
