@@ -650,6 +650,10 @@ a { color: var(--accent); }
 .w-tide { width: 96px; height: 36px; }
 .w-drift { width: 150px; height: 75px; }
 .w-khaoz { width: 130px; height: 75px; }
+.w-auto { display: block; width: 190px; height: 64px; border-radius: 4px; background: var(--scope); box-shadow: inset 0 1px 6px #000, 0 1px 0 rgba(255, 255, 255, 0.2); cursor: crosshair; touch-action: none; }
+.module.auto-armed [data-action='rec'] .led { background: #ff4d3d; box-shadow: 0 0 6px #ff4d3d; animation: auto-blink 0.8s steps(2) infinite; }
+.module.auto-rec [data-action='rec'] .led { background: #ff4d3d; box-shadow: 0 0 6px #ff4d3d, 0 0 14px rgba(255, 77, 61, 0.6); }
+@keyframes auto-blink { 50% { opacity: 0.25; } }
 .w-fenv-scope { display: block; width: 150px; height: 52px; border-radius: 4px; background: var(--scope); box-shadow: inset 0 1px 6px #000, 0 1px 0 rgba(255, 255, 255, 0.2); }
 .w-scope { width: 186px; height: 72px; }
 .w-meters { display: flex; gap: 4px; align-items: flex-end; position: relative; padding-bottom: 12px; }

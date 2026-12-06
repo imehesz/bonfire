@@ -43,10 +43,10 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 
 ## Modules
 
-50 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
+51 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
 first table.
 
-### Strudel compatible (33)
+### Strudel compatible (34)
 
 These compile to plain Strudel: the code in the dock runs unchanged on strudel.cc.
 
@@ -82,6 +82,7 @@ These compile to plain Strudel: the code in the dock runs unchanged on strudel.c
 | SWIRL | Shape | Phaser and tremolo, both locked to the tempo |
 | LFO | Modulate | Slow wave for moving knobs automatically |
 | KHAOZ | Modulate | Chaos modulator that never quite repeats itself |
+| AUTOMATION | Modulate | Draw or record a knob move over 1 to 16 bars (a filter opening over 8 bars), sent out as CV |
 | DUCK | Mix | Sidechain pump: dips the input every time the trigger hits |
 | MIXER | Mix | Four channels with level, pan, low / high cut and mute |
 | OUTPUT | Mix | Master output, volume, meters and scope |

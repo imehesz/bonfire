@@ -353,7 +353,7 @@ store.subscribe((kind, detail) => {
   if (kind === 'reset' && detail?.load) engine.fridgeReset(); // a loaded patch starts unfrozen
   if (kind === 'params') {
     if (detail?.id) rack.updateParam(detail.id, detail.key);
-    recompile();
+    if (!store.isLiveParam(detail?.id, detail?.key)) recompile();
   } else if (kind === 'structure') {
     rack.sync();
     recompile({ immediate: true });

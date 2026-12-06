@@ -15,6 +15,8 @@ import { FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPresetParams, vec
 import { closePopover, h, hideTip, popover, s, showTip } from './dom.js';
 import { editValue, knob, select } from './controls.js';
 import { noteEntry, setCursor } from './midi.js';
+import { AUTO_SHAPES, autoCurve, autoSegments, autoShape, autoValueAt } from '../modules/automation.js';
+import { recHand, recState, recToggle } from './autorec.js';
 
 const stop = (e) => e.stopPropagation();
 const cycleState = (v) => (v + 1) % 4;
@@ -2143,4 +2145,163 @@ function driftLanes() {
   };
 }
 
-export const WIDGETS = { talkSlots, gearsDots, forkLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+// AUTOMATION: the curve over LENGTH bars. Drag to draw it (one undo step per stroke, committed on
+// release so a stroke is one recompile). While REC is armed the same drag moves HAND instead.
+// Panel actions: RISE / FALL / SWELL / DIP presets, REC (module class auto-armed / auto-rec).
+function autoLane(mod) {
+  const W = 190;
+  const H = 64;
+  const c = h('canvas', { class: 'w-auto', width: W * 2, height: H * 2 });
+  const g = c.getContext('2d');
+  let params = null;
+  let draft = null; // points being drawn (not in the store until release)
+  let ink = '';
+  let lastPos = null;
+  const PAD = 4;
+  const X = (u) => PAD + u * (W - PAD * 2);
+  const Y = (v) => PAD + (1 - v) * (H - PAD * 2);
+  const draw = (pos) => {
+    if (!params) return;
+    if (!ink && c.isConnected) ink = getComputedStyle(c).getPropertyValue('--scope-line').trim() || '#ffb648';
+    const col = ink || '#ffb648';
+    const len = params.length || 4;
+    const pts = draft ?? autoCurve(params);
+    const n = pts.length;
+    const rec = recState(mod.id);
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    g.clearRect(0, 0, W, H);
+    // bar lines
+    g.strokeStyle = col;
+    g.globalAlpha = 0.2;
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let b = 1; b < len; b++) {
+      const x = Math.round(X(b / len)) + 0.5;
+      g.moveTo(x, PAD); g.lineTo(x, H - PAD);
+    }
+    g.stroke();
+    // the curve: straight segments exactly as the code plays them
+    const segs = autoSegments(pts, !!params.smooth);
+    g.beginPath();
+    segs.forEach((s, i) => {
+      if (!i) g.moveTo(X(s.a / n), Y(s.va));
+      else if (!params.smooth) g.lineTo(X(s.a / n), Y(s.va));
+      g.lineTo(X(s.b / n), Y(s.vb));
+    });
+    g.globalAlpha = 1;
+    g.lineWidth = 2;
+    g.stroke();
+    g.lineTo(X(1), H - PAD);
+    g.lineTo(X(0), H - PAD);
+    g.closePath();
+    g.globalAlpha = 0.15;
+    g.fillStyle = col;
+    g.fill();
+    g.globalAlpha = 1;
+    // playhead + where the CV is now
+    if (pos != null) {
+      const frac = (((pos % len) + len) % len) / len;
+      const v = rec ? findModule(mod.id)?.params.hand ?? 0 : autoValueAt(params, frac);
+      g.strokeStyle = col;
+      g.globalAlpha = 0.5;
+      g.beginPath();
+      g.moveTo(Math.round(X(frac)) + 0.5, PAD); g.lineTo(Math.round(X(frac)) + 0.5, H - PAD);
+      g.stroke();
+      g.globalAlpha = 1;
+      g.fillStyle = rec ? '#ff4d3d' : col;
+      g.shadowColor = g.fillStyle;
+      g.shadowBlur = 8;
+      g.beginPath();
+      g.arc(X(frac), Y(v), 4, 0, Math.PI * 2);
+      g.fill();
+      g.shadowBlur = 0;
+    }
+    if (rec) {
+      const msg = !rec.playing ? 'REC · PRESS PLAY' : rec.state === 'armed' ? 'REC · MOVE HAND' : `REC ${rec.done.toFixed(1)} / ${rec.len}`;
+      g.font = 'bold 10px monospace';
+      g.fillStyle = '#ff4d3d';
+      g.fillText(msg, PAD + 3, PAD + 11);
+      if (rec.state === 'rec') g.fillRect(X(0), H - PAD - 2, (W - PAD * 2) * (rec.done / rec.len), 2);
+    }
+  };
+  const markRec = () => {
+    const m = c.closest('.module');
+    const r = recState(mod.id);
+    m?.classList.toggle('auto-armed', r?.state === 'armed');
+    m?.classList.toggle('auto-rec', r?.state === 'rec');
+  };
+  // pointer -> [step index, value]
+  const at = (e) => {
+    const r = c.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W; // canvas units (the rack may be zoomed)
+    const py = ((e.clientY - r.top) / r.height) * H;
+    const u = Math.min(0.9999, Math.max(0, (px - PAD) / (W - PAD * 2)));
+    const v = Math.min(1, Math.max(0, 1 - (py - PAD) / (H - PAD * 2)));
+    return [u, Math.round(v * 100) / 100];
+  };
+  let lastK = -1;
+  const paint = (e) => {
+    const [u, v] = at(e);
+    if (recState(mod.id)) return recHand(mod.id, v);
+    const n = draft.length;
+    const k = Math.floor(u * n);
+    // fill between the last point and this one so a fast stroke leaves no gaps
+    if (lastK >= 0 && lastK !== k) {
+      const v0 = draft[lastK];
+      const dir = k > lastK ? 1 : -1;
+      for (let j = lastK + dir; j !== k; j += dir) draft[j] = Math.round((v0 + ((v - v0) * (j - lastK)) / (k - lastK)) * 100) / 100;
+    }
+    draft[k] = v;
+    lastK = k;
+    draw(lastPos);
+  };
+  c.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (e.button !== 0 || !params) return;
+    c.setPointerCapture(e.pointerId);
+    if (!recState(mod.id)) draft = autoCurve(params).slice();
+    lastK = -1;
+    paint(e);
+  });
+  c.addEventListener('pointermove', (e) => {
+    if (c.hasPointerCapture(e.pointerId)) paint(e);
+  });
+  const end = (e) => {
+    if (!c.hasPointerCapture?.(e.pointerId)) return;
+    c.releasePointerCapture(e.pointerId);
+    if (!draft) return;
+    const pts = draft;
+    draft = null;
+    checkpoint();
+    setParam(mod.id, 'points', pts, { record: false });
+  };
+  c.addEventListener('pointerup', end);
+  c.addEventListener('pointercancel', end);
+  return {
+    el: c,
+    update(p) {
+      params = p;
+      ink = '';
+      markRec();
+      draw(lastPos);
+    },
+    tick(cycle) {
+      markRec();
+      if (cycle == null && lastPos == null) return;
+      lastPos = cycle;
+      draw(cycle);
+    },
+    action(id) {
+      if (id === 'rec') {
+        recToggle(mod.id);
+        markRec();
+        return draw(lastPos);
+      }
+      if (!AUTO_SHAPES[id] || !params) return;
+      checkpoint();
+      setParam(mod.id, 'points', autoShape(id, params.length || 4), { record: false });
+    },
+  };
+}
+
+export const WIDGETS = { autoLane, talkSlots, gearsDots, forkLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };

@@ -81,6 +81,13 @@ function normalize(p) {
 
 export const findModule = (id) => patch.modules.find((m) => m.id === id);
 
+// A `live` param (AUTOMATION HAND) is read straight from the store at play time,
+// so moving it must not recompile the patch.
+export function isLiveParam(id, key) {
+  const m = findModule(id);
+  return !!(m && MODULES[m.type]?.params[key]?.live);
+}
+
 export function setParam(id, key, value, { record = true } = {}) {
   const m = findModule(id);
   if (!m) return;
