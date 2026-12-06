@@ -11,6 +11,7 @@ import { mountInspector } from './ui/inspector.js';
 import { mountModuleDrawer } from './ui/drawers.js';
 import { h, menu, modal, readout, toast } from './ui/dom.js';
 import { randomName } from './core/names.js';
+import { RANDOM_GENRES, randomPatch } from './core/randompatch.js';
 import { zip } from './core/zip.js';
 import { globalMenuItems, markMidi, midiButton, setRecordAction } from './ui/midi.js';
 import { readMeter } from './core/perfmeter.js';
@@ -414,10 +415,32 @@ let demoIndex = [];
 async function demoMenu(anchor) {
   if (!demoIndex.length) demoIndex = await fetchDemoIndex();
   menu(anchor, [
+    { label: 'Random Patch ▸', hint: 'roll one', action: () => randomMenu(anchor) },
+    '-',
     ...demoIndex.map((d) => ({ label: d.name, action: () => loadDemo(d.id) })),
     '-',
     { label: 'More on BonfirePLAYER', action: () => window.open('https://mehesz.net/bonfireplayer/', '_blank') },
   ]);
+}
+
+// Second page of the DEMOS menu (menus have no submenus): pick a genre, get a fresh roll.
+function randomMenu(anchor) {
+  menu(anchor, [
+    { label: '◂ Back to demos', action: () => demoMenu(anchor) },
+    '-',
+    ...RANDOM_GENRES.map((g) => ({ label: g.id === 'random' ? `🎲 ${g.label}` : g.label, action: () => loadRandom(g.id) })),
+  ]);
+}
+
+async function loadRandom(genre) {
+  try {
+    const { patch, summary } = randomPatch(genre);
+    store.loadPatch(patch);
+    toast(`${patch.name}: ${summary}`);
+    await engine.play();
+  } catch (e) {
+    toast(e.message, 'warn');
+  }
 }
 
 let skinIndex = [];

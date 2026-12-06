@@ -71,7 +71,8 @@ export function popover(anchor, content, { align = 'left', className = '' } = {}
   setTimeout(() => {
     const off = (e) => {
       if (pop.contains(e.target)) return;
-      closePopover();
+      // this popover may already be gone (a menu item opened another one): only close our own
+      if (openPop === pop) closePopover();
       document.removeEventListener('pointerdown', off, true);
     };
     document.addEventListener('pointerdown', off, true);
