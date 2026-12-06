@@ -9,6 +9,7 @@ import { CHOP_STEPS } from '../modules/voices.js';
 import { driftLoops, driftRepeat } from '../modules/time.js';
 import { terrainName, terrainSnap, terrainSteps } from '../modules/terrain.js';
 import { forkKeepAt, forkSeed } from '../modules/fork.js';
+import { logicMode } from '../modules/logic.js';
 import { GEAR_CHANNELS, gearChannel } from '../modules/gears.js';
 import { TALK_SLOTS, VOWELS, talkSlots as talkUsed } from '../modules/talk.js';
 import { FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPresetParams, vectorCurve, vectorMotionParams, vectorPoints } from '../modules/forge.js';
@@ -825,6 +826,41 @@ function euclidRing(mod) {
     tick(cycle, meta) {
       const k = stepIndex(cycle, meta);
       dots.forEach((d, i) => d.classList.toggle('play', i === k));
+    },
+  };
+}
+
+// LOGIC: a Venn diagram of A and B; the regions whose hits get through are lit, plus the rule in words.
+function logicVenn(mod) {
+  const id = `lg-${mod.id}`;
+  const svg = s('svg', { viewBox: '0 0 120 76', class: 'w-logic' });
+  const A = { cx: 46, cy: 32, r: 24 };
+  const B = { cx: 74, cy: 32, r: 24 };
+  const kids = (el, ...c) => (el.append(...c), el);
+  const defs = kids(s('defs'),
+    kids(s('mask', { id: `${id}-out` }), s('rect', { x: 0, y: 0, width: 120, height: 76, fill: '#fff' }), s('circle', { ...A, fill: '#000' }), s('circle', { ...B, fill: '#000' })),
+    kids(s('mask', { id: `${id}-a` }), s('circle', { ...A, fill: '#fff' }), s('circle', { ...B, fill: '#000' })),
+    kids(s('mask', { id: `${id}-b` }), s('circle', { ...B, fill: '#fff' }), s('circle', { ...A, fill: '#000' })),
+    kids(s('clipPath', { id: `${id}-ab` }), s('circle', B)));
+  // order = truth-table order: neither, A only, B only, both
+  const regions = [
+    s('rect', { x: 3, y: 3, width: 114, height: 58, rx: 6, mask: `url(#${id}-out)` }),
+    s('circle', { ...A, mask: `url(#${id}-a)` }),
+    s('circle', { ...B, mask: `url(#${id}-b)` }),
+    s('circle', { ...A, 'clip-path': `url(#${id}-ab)` }),
+  ];
+  const label = (x, t) => Object.assign(s('text', { x, y: 37, class: 'lg-letter' }), { textContent: t });
+  const says = s('text', { x: 60, y: 73, class: 'lg-says' });
+  svg.append(defs, ...regions,
+    s('rect', { x: 3, y: 3, width: 114, height: 58, rx: 6, class: 'lg-edge' }),
+    s('circle', { ...A, class: 'lg-edge' }), s('circle', { ...B, class: 'lg-edge' }),
+    label(36, 'A'), label(84, 'B'), says);
+  return {
+    el: svg,
+    update(p) {
+      const m = logicMode(p.mode);
+      regions.forEach((r, i) => r.setAttribute('class', m.t[i] ? 'lg-on' : 'lg-off'));
+      says.textContent = m.says;
     },
   };
 }
@@ -2304,4 +2340,4 @@ function autoLane(mod) {
   };
 }
 
-export const WIDGETS = { autoLane, talkSlots, gearsDots, forkLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+export const WIDGETS = { autoLane, talkSlots, gearsDots, forkLights, logicVenn, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };

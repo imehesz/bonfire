@@ -623,6 +623,12 @@ a { color: var(--accent); }
 .step.slot.on b { color: var(--led); opacity: 1; text-shadow: 0 0 6px var(--led); }
 
 .w-euclid { width: 96px; height: 96px; }
+.w-logic { width: 132px; height: 84px; }
+.w-logic .lg-on { fill: var(--led); opacity: 0.85; }
+.w-logic .lg-off { fill: var(--panel-dim); opacity: 0.12; }
+.w-logic .lg-edge { fill: none; stroke: var(--panel-dim); stroke-width: 1.2; }
+.lg-letter { font-family: var(--font-display); font-size: 13px; text-anchor: middle; fill: var(--panel-text); }
+.lg-says { font-family: var(--font-display); font-size: 9px; letter-spacing: 0.08em; text-anchor: middle; fill: var(--panel-text); }
 .eu-ring { fill: none; stroke: var(--panel-dim); stroke-width: 1.5; opacity: 0.5; }
 .eu-hit { fill: var(--led); }
 .eu-rest { fill: var(--panel-dim); }
