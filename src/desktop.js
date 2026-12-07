@@ -9,6 +9,7 @@ import { currentSkin, fetchSkinIndex, restoreSkin, useCustomSkin, useSkin } from
 import * as rack from './ui/rack.js';
 import { mountInspector } from './ui/inspector.js';
 import { mountModuleDrawer } from './ui/drawers.js';
+import { mountPageBar } from './ui/pages.js';
 import { h, menu, modal, readout, toast } from './ui/dom.js';
 import { randomName } from './core/names.js';
 import { RANDOM_GENRES, randomPatch } from './core/randompatch.js';
@@ -307,7 +308,8 @@ const topbar = h('header', { class: 'topbar' },
     })));
 
 const main = h('main', { class: 'stage' });
-app.append(topbar, main);
+const pageBar = mountPageBar();
+app.append(topbar, pageBar.el, main);
 rack.mountRack(main);
 const leftDrawer = mountModuleDrawer(app);
 const inspector = mountInspector(app);
@@ -333,6 +335,9 @@ function recompile({ immediate = false } = {}) {
   engine.setMaster(out ? out.params.volume : 0, out ? out.params.mute : false);
   if (document.activeElement !== nameInput) nameInput.value = patch.name ?? '';
   refreshStatus();
+  saveSoon();
+}
+function saveSoon() {
   clearTimeout(saveT);
   saveT = setTimeout(() => saveLocal(store.getPatch()), 400);
 }
@@ -351,6 +356,13 @@ engine.onEngine((s) => {
 
 store.subscribe((kind, detail) => {
   if (kind === 'layout') return; // phone-only arrangement, nothing on the rack changes
+  if (kind !== 'params') pageBar.render(); // not per knob move: it would kill a tab being renamed
+  if (kind === 'page' || kind === 'pages') {
+    // pages are a view: switching / adding / renaming never changes the code
+    rack.showPage();
+    if (kind === 'pages') saveSoon();
+    return;
+  }
   if (kind === 'reset' && detail?.load) engine.fridgeReset(); // a loaded patch starts unfrozen
   if (kind === 'params') {
     if (detail?.id) rack.updateParam(detail.id, detail.key);
@@ -360,6 +372,7 @@ store.subscribe((kind, detail) => {
     recompile({ immediate: true });
   } else {
     rack.rebuild();
+    rack.showPage(); // a load / undo may have changed the pages
     for (const url of store.getPatch().samplePacks ?? []) loadPack(url);
     recompile({ immediate: true });
   }
@@ -504,6 +517,7 @@ function showHelp() {
       h('li', {}, 'Drag a cable off an input to move it; drop it in empty space to unplug. Double-click a cable to pick up its nearer end: click another jack to replug it, anywhere else to unplug. Right-click a cable to delete it.'),
       h('li', {}, 'Outputs can feed many inputs; each input takes one cable.'),
       h('li', {}, 'Drag a module by its panel to move it. Right-click a panel for settings (name, color) / duplicate / reset / delete.'),
+      h('li', {}, 'PAGES (the tabs above the rack) split a big patch into parts: DRUMS, BASS, SYNTH… Every page plays all the time; a page is only what you see. + adds one, double-click a tab to rename it, right-click it to move or delete it. Drag a module onto a tab (or right-click → Move to…) to send it there: its cables stay plugged in and show as a tag naming the other page; click the tag to jump there.'),
       h('li', {}, 'Knobs & faders: drag up/down (Shift = fine), mouse wheel, or double-click to type an exact value.'),
       h('li', {}, 'Sequencer steps: right-click to cycle ×2 / ×4 rolls.'),
       h('li', {}, 'MIDI: plug in a keyboard or controller and press MIDI in the top bar. Right-click any knob → MIDI learn; right-click a MELODY or CHORDS → MIDI note entry to write its steps from the keys.'),

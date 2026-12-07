@@ -1157,3 +1157,41 @@ body.midi-learn .module .ctl[data-param]:not([data-param='color']):not(.sound), 
 .module[data-type='stutter'] .mod-ctls { gap: 8px; }
 .module[data-type='stutter'] [data-action='stutter'] button { width: 46px; height: 46px; }
 .module.stutter-on [data-action='stutter'] .led { background: #ff9d2e; box-shadow: 0 0 6px #ff9d2e, 0 0 14px rgba(255, 157, 46, 0.6); }
+
+/* ---------------- rack pages (tabs above the rack) ---------------- */
+.page-bar {
+  flex: none; display: flex; align-items: flex-end; gap: 6px; height: 34px; padding: 0 12px 0 36px;
+  background: var(--ui); border-bottom: 1px solid var(--ui-border); z-index: 20;
+}
+.page-tabs { display: flex; gap: 3px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.page-tab {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 14px;
+  border: 1px solid var(--ui-border); border-bottom: 0; border-radius: 6px 6px 0 0;
+  background: var(--ui-raised); color: var(--ui-dim); font-weight: 700; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.page-tab:hover { color: var(--ui-text); }
+.page-tab.on { background: var(--bg); color: var(--ui-text); box-shadow: inset 0 3px 0 var(--accent); }
+.page-tab.drop { background: color-mix(in srgb, var(--accent) 35%, var(--ui-raised)); color: var(--ui-text); outline: 2px dashed var(--accent); outline-offset: -3px; }
+.page-count { font-family: var(--font-display); font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--ui-dim); }
+.page-tab.on .page-count { color: var(--accent); }
+.page-rename { width: 120px; font: inherit; letter-spacing: inherit; text-transform: uppercase; background: var(--ui); color: var(--ui-text); border: 1px solid var(--accent); border-radius: 3px; padding: 2px 4px; }
+.page-rename:focus { outline: none; }
+.page-add {
+  flex: none; width: 30px; height: 26px; margin-bottom: 1px; border: 1px dashed var(--ui-border); border-radius: 6px;
+  background: transparent; color: var(--ui-dim); font-size: 17px; line-height: 1;
+}
+.page-add:hover { color: var(--accent); border-color: var(--accent); }
+.module.offpage { display: none; }
+/* a cable whose other end is on another page: stub + clickable page tag */
+.cable.stub .stub-tag { pointer-events: all; cursor: pointer; }
+.cable.stub .stub-tag rect { fill: #1a0d05; stroke: var(--c); stroke-width: 2px; }
+.cable.stub .stub-tag text { fill: #f4f1ea; font: 700 10px var(--font-display); letter-spacing: 0.06em; }
+.cable.stub .stub-tag:hover rect { fill: color-mix(in srgb, var(--c) 35%, #1a0d05); }
+/* PAGE OUT: page name LCD over a full-height LEVEL fader */
+.w-pagename { width: 100%; box-sizing: border-box; padding: 4px 3px; text-align: center; font: 13px var(--font-display); letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* tab drag-reorder: the dragged tab follows the pointer, a bar marks where it lands */
+.page-tab.dragging { position: relative; z-index: 2; opacity: 0.85; cursor: grabbing; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6); }
+.page-tab.ins-before { box-shadow: inset 3px 0 0 var(--accent); }
+.page-tab.ins-after { box-shadow: inset -3px 0 0 var(--accent); }
+.page-tab.on.ins-before { box-shadow: inset 0 3px 0 var(--accent), inset 3px 0 0 var(--accent); }
+.page-tab.on.ins-after { box-shadow: inset 0 3px 0 var(--accent), inset -3px 0 0 var(--accent); }

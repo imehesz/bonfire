@@ -5,7 +5,7 @@
 import { arp, beats, chain, chords, clock, euclid, harmony, melody, octave, seq, turing } from './sources.js';
 import { chopper, drone, sampler, theremin, voice } from './voices.js';
 import { acid, drum, fm4, fold, fridge, grain, growl, halo, hoover, mirage, modal, reso, scorch, string, stutter, vector } from './forge.js';
-import { duck, fenv, filter, fx, khaoz, lfo, mixer, output, tape, vandal, vintage } from './processors.js';
+import { duck, fenv, filter, fx, khaoz, lfo, mixer, output, pageout, tape, vandal, vintage } from './processors.js';
 import { drift, tide } from './time.js';
 import { terrain } from './terrain.js';
 import { fork } from './fork.js';
@@ -17,7 +17,7 @@ import { swirl } from './swirl.js';
 import { automation } from './automation.js';
 
 export const MODULES = Object.fromEntries(
-  [clock, gears, chain, tide, drift, seq, beats, terrain, euclid, fork, logic, melody, arp, chords, turing, octave, harmony, voice, drone, breathe, theremin, sampler, chopper, vandal, filter, fenv, fx, vintage, talk, swirl, tape, fridge, halo, stutter, mirage, scorch, reso, lfo, khaoz, automation, duck, mixer, output, string, growl, fold, acid, modal, hoover, drum, grain, fm4, vector].map((m) => [m.type, m]),
+  [clock, gears, chain, tide, drift, seq, beats, terrain, euclid, fork, logic, melody, arp, chords, turing, octave, harmony, voice, drone, breathe, theremin, sampler, chopper, vandal, filter, fenv, fx, vintage, talk, swirl, tape, fridge, halo, stutter, mirage, scorch, reso, lfo, khaoz, automation, duck, mixer, output, pageout, string, growl, fold, acid, modal, hoover, drum, grain, fm4, vector].map((m) => [m.type, m]),
 );
 
 export const CATEGORY_ORDER = ['Time', 'Rhythm', 'Pitch', 'Sound', 'Mangle', 'Shape', 'Modulate', 'Mix', 'Bonfire Only'];

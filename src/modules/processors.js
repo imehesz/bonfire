@@ -502,3 +502,29 @@ export const output = {
     return { main: l || r || null };
   },
 };
+
+// A second way into the master mix, one per rack page (or as many as you like): the page's own
+// fader + mute. The compiler stacks every PAGE OUT next to OUTPUT (compile.js roots).
+export const pageout = {
+  type: 'pageout',
+  name: 'PAGE OUT',
+  title: 'Page Output',
+  category: 'Mix',
+  hp: 6,
+  description: 'Sends this page to the speakers, so a page (DRUMS, BASS, SYNTH…) can be its own little instrument without a cable to the OUTPUT on another page. Use as many as you like. LEVEL and MUTE work on everything patched in, like a channel on a mixing desk. Everything still goes through the one OUTPUT\'s master fader, and REC / stems record it too.',
+  params: {
+    level: { kind: 'fader', label: 'LEVEL', min: -60, max: 6, default: 0, unit: 'dB', marks: [6, 0, -6, -12, -24, -40, -60] },
+    mute: { kind: 'toggle', label: 'MUTE', default: false },
+  },
+  inputs: { in: { type: 'pattern', label: 'IN' } },
+  outputs: {},
+  layout: [['widget:pageName'], ['level'], ['mute'], ['in:in']],
+  compile(ctx) {
+    const e = ctx.in('in');
+    if (!e || ctx.p.mute) return { main: null };
+    const db = ctx.p.level;
+    if (Math.abs(db) < 0.05) return { main: e };
+    // mul: keeps any MIXER level already on the notes (it only SETS postgain where there was none)
+    return { main: e.call('mul', fn('postgain', num(db <= -60 ? 0 : 10 ** (db / 20), 3))) };
+  },
+};

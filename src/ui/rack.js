@@ -1,8 +1,8 @@
 // The rack: rows + rails, module placement/dragging, and the SVG cable layer.
 import { MODULES, compatible, defaultParams } from '../modules/index.js';
 import {
-  HP_PX, addModule, connect, disconnect, duplicateModule, findModule, fits, getPatch, moveModule, nearestFree,
-  rackRows, rackWidthHp, removeModule, resetModule, setModuleLook,
+  HP_PX, addModule, addPage, connect, currentPage, disconnect, duplicateModule, findModule, fits, getPages, getPatch, moveModule,
+  moveToPage, nearestFree, rackRows, rackWidthHp, removeModule, resetModule, setModuleLook, setPage,
 } from '../core/store.js';
 import { wouldCycle } from '../core/compile.js';
 import { skinCableSag } from '../core/skins.js';
@@ -40,7 +40,9 @@ let dragLayer;
 export const rackSettings = settings;
 
 // ---------------- row geometry (collapsed rows are short) ----------------
-const isCollapsed = (i) => settings.collapsedRows.includes(i);
+// collapsed rows are remembered per page ('p2:1'); bare numbers from before pages = MAIN's rows
+const rowKey = (i) => (currentPage() === getPages()[0].id ? i : `${currentPage()}:${i}`);
+const isCollapsed = (i) => settings.collapsedRows.includes(rowKey(i));
 const rowH = (i) => (isCollapsed(i) ? COLLAPSED_H : ROW_H);
 const rowTop = (i) => {
   let y = 0;
@@ -63,7 +65,8 @@ function nearestRow(y) {
 }
 
 export function toggleRow(i) {
-  settings.collapsedRows = isCollapsed(i) ? settings.collapsedRows.filter((r) => r !== i) : [...settings.collapsedRows, i];
+  const k = rowKey(i);
+  settings.collapsedRows = isCollapsed(i) ? settings.collapsedRows.filter((r) => r !== k) : [...settings.collapsedRows, k];
   saveSettings();
   layout();
 }
@@ -99,6 +102,7 @@ export function revealModule(id) {
   const m = findModule(id);
   const v = views.get(id);
   if (!m || !v) return;
+  setPage(m.page); // no-op when it is already on screen
   if (isCollapsed(m.row)) toggleRow(m.row);
   selectModule(id);
   const z = settings.zoom;
@@ -245,9 +249,30 @@ export function sync() {
     views.set(m.id, v);
     modLayer.append(v.el);
   }
+  markPage();
   markReachable(reachable);
   layout();
   if (selected && !ids.has(selected)) selectModule(null);
+}
+
+// Modules on other pages stay built but hidden, so MIDI-mapped buttons and live state keep working.
+let shownPage = null;
+const scrollByPage = new Map();
+function markPage() {
+  const page = currentPage();
+  for (const [id, v] of views) v.el.classList.toggle('offpage', findModule(id)?.page !== page);
+}
+
+// The page on screen changed: swap the visible modules, keep each page's own scroll position.
+export function showPage() {
+  const page = currentPage();
+  if (shownPage) scrollByPage.set(shownPage, { left: scroller.scrollLeft, top: scroller.scrollTop });
+  markPage();
+  layout();
+  const at = scrollByPage.get(page) ?? { left: 0, top: 0 };
+  scroller.scrollTo(at.left, at.top);
+  shownPage = page;
+  if (selected && findModule(selected)?.page !== page) selectModule(null);
 }
 
 export function updateParam(id, key) {
@@ -260,7 +285,7 @@ export function markReachable(set) {
 }
 
 export function tick(cycle, meta) {
-  for (const [id, v] of views) v.tick(cycle, meta[id]);
+  for (const [id, v] of views) if (!v.el.classList.contains('offpage')) v.tick(cycle, meta[id]);
 }
 
 // ---------------- cables ----------------
@@ -298,16 +323,68 @@ export function setCablesHidden(on) {
   saveSettings();
 }
 
+// A cable to a module on another page: the plug + a drop line down to a tag in the module's
+// foot strip, naming the other page (the foot is decoration, so no label gets covered).
+// Clicking the tag jumps there. Tags on one module spread sideways so they never overlap.
+function stubEls(stubs) {
+  const els = [];
+  const byModule = new Map();
+  for (const st of stubs) {
+    if (!byModule.has(st.here)) byModule.set(st.here, []);
+    byModule.get(st.here).push(st);
+  }
+  for (const [here, list] of byModule) {
+    const r = views.get(here)?.el.getBoundingClientRect();
+    if (!r) continue;
+    const y = toLocal(r.left, r.bottom).y - 10; // centre of the foot strip
+    // one tag per jack + page (an output feeding 3 modules on BASS shows BASS once)
+    const tags = [];
+    for (const st of list.sort((p, q) => p.at.x - q.at.x)) {
+      const other = findModule(st.other);
+      const name = (getPages().find((pg) => pg.id === other?.page)?.name ?? '?').toUpperCase();
+      const g = s('g', { class: 'cable stub', 'data-id': st.id });
+      g.style.setProperty('--c', st.color);
+      const d = `M${st.at.x},${st.at.y} L${st.at.x},${y}`;
+      g.append(s('path', { d, class: 'c-shadow' }), s('path', { d, class: 'c-main' }), s('circle', { cx: st.at.x, cy: st.at.y, r: 7, class: 'plug' }));
+      els.push(g);
+      const key = `${st.at.x}|${other?.page}`;
+      if (tags.some((t) => t.key === key)) continue;
+      tags.push({ key, x: st.at.x, w: 18 + name.length * 6.4, name, color: st.color, other: st.other, title: `${name} · ${other?.label || st.other}`, g });
+    }
+    let right = -Infinity;
+    for (const t of tags) {
+      const left = Math.max(t.x - t.w / 2, right + 3);
+      right = left + t.w;
+      const tag = s('g', { class: 'stub-tag' });
+      const title = s('title');
+      title.textContent = `Goes to ${t.title} — click to jump there`;
+      const text = s('text', { x: left + t.w / 2, y: y + 3.5, 'text-anchor': 'middle' });
+      text.textContent = `↗ ${t.name}`;
+      tag.append(title, s('rect', { x: left, y: y - 8, width: t.w, height: 16, rx: 8 }), text);
+      tag.addEventListener('pointerdown', (e) => e.stopPropagation()); // not a "click on bare rack"
+      tag.addEventListener('click', () => revealModule(t.other));
+      t.g.append(tag);
+    }
+  }
+  return els;
+}
+
 export function drawCables(hideId) {
   if (!cableLayer) return;
   const els = [];
+  const page = currentPage();
+  const stubs = [];
   for (const c of getPatch().cables) {
     if (c.id === hideId) continue;
-    const a = jackCenter(c.from.m, 'out', c.from.j);
-    const b = jackCenter(c.to.m, 'in', c.to.j);
-    if (!a || !b) continue;
-    els.push(cableEl(a, b, c.color, c.id));
+    const fromHere = findModule(c.from.m)?.page === page;
+    const toHere = findModule(c.to.m)?.page === page;
+    if (!fromHere && !toHere) continue;
+    const a = fromHere && jackCenter(c.from.m, 'out', c.from.j);
+    const b = toHere && jackCenter(c.to.m, 'in', c.to.j);
+    if (a && b) els.push(cableEl(a, b, c.color, c.id));
+    else if (a || b) stubs.push({ at: a || b, here: a ? c.from.m : c.to.m, other: a ? c.to.m : c.from.m, color: c.color, id: c.id });
   }
+  els.push(...stubEls(stubs));
   cableLayer.replaceChildren(...els);
   svg.style.setProperty('--cable-user-opacity', settings.cableOpacity);
   for (const v of views.values()) {
@@ -324,6 +401,7 @@ function svgClick() {
   // double-click picks the cable up by whichever end is nearer, still in hand: click a jack to replug, anywhere else to unplug
   document.addEventListener('dblclick', (e) => {
     const g = e.target.closest?.('.cable');
+    if (g?.classList.contains('stub')) return; // its other end is on another page
     const c = g?.dataset.id && getPatch().cables.find((x) => x.id === g.dataset.id);
     if (!c) return;
     const p = toLocal(e.clientX, e.clientY);
@@ -380,7 +458,7 @@ function startCableDrag(e, start, grabbed = null) {
   }
   const wantDir = anchor.dir === 'out' ? 'in' : 'out';
   const valid = [];
-  for (const el of modLayer.querySelectorAll(`.jack.${wantDir}`)) {
+  for (const el of modLayer.querySelectorAll(`.module:not(.offpage) .jack.${wantDir}`)) {
     const t = { m: el.dataset.m, j: el.dataset.j, type: el.dataset.type };
     const ok = wantDir === 'in'
       ? compatible(anchor.type, t.type) && !wouldCycle(patch, anchor.m, t.m)
@@ -487,12 +565,20 @@ function startModuleDrag(e, modEl) {
   const offY = p0.y - rowTop(m.row);
   let moved = false;
   let pos = { row: m.row, x: m.x };
+  let tabEl = null; // a page tab under the pointer = drop the module onto that page
   modEl.setPointerCapture(e.pointerId);
   const move = (ev) => {
     const p = toLocal(ev.clientX, ev.clientY);
     if (!moved && Math.hypot(p.x - p0.x, p.y - p0.y) < 4) return;
     moved = true;
     modEl.classList.add('dragging');
+    const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.page-tab[data-page]');
+    const nextTab = over && over.dataset.page !== m.page ? over : null;
+    if (nextTab !== tabEl) {
+      tabEl?.classList.remove('drop');
+      nextTab?.classList.add('drop');
+      tabEl = nextTab;
+    }
     const row = nearestRow(p.y - offY);
     const x = Math.max(0, Math.round((p.x - offX) / HP_PX));
     pos = { row, x };
@@ -506,6 +592,14 @@ function startModuleDrag(e, modEl) {
     modEl.removeEventListener('pointerup', up);
     modEl.classList.remove('dragging', 'blocked');
     if (!moved) return;
+    if (tabEl) {
+      tabEl.classList.remove('drop');
+      const page = tabEl.dataset.page;
+      const name = getPages().find((pg) => pg.id === page)?.name;
+      moveToPage(id, page);
+      toast(`${m.label || id} moved to ${name} — its cables stay plugged in`);
+      return;
+    }
     let { row, x } = pos;
     if (!fits({ type: m.type, row, x }, id)) {
       const nx = nearestFree(m.type, row, x, id);
@@ -535,10 +629,15 @@ function onContext(e) {
   const def = MODULES[findModule(id).type];
   const anchor = h('div', { style: { position: 'fixed', left: `${e.clientX}px`, top: `${e.clientY}px`, width: '1px', height: '1px' } });
   document.body.append(anchor);
+  const here = findModule(id).page;
+  const toPages = getPages().filter((pg) => pg.id !== here).map((pg) => ({ label: `Move to ${pg.name}`, hint: 'page', action: () => moveToPage(id, pg.id) }));
   menu(anchor, [
     ...midiMenuItems(id, e.target),
     { label: `About ${def.name}`, action: () => showModuleHelp(def, findModule(id)) },
     { label: 'Settings…', action: () => showModuleSettings(id) },
+    '-',
+    ...toPages,
+    { label: 'Move to a new page', hint: 'page', action: () => { const pg = addPage(); moveToPage(id, pg.id); } },
     '-',
     { label: 'Duplicate', hint: 'Ctrl+D', action: () => { const r = duplicateModule(id); if (r.error) toast(r.error, 'warn'); } },
     { label: 'Reset knobs', action: () => resetModule(id) },

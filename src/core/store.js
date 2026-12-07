@@ -14,7 +14,10 @@ export function emptyPatch() {
     format: 'bonfire-stack',
     version: 1,
     name: 'Untitled',
-    modules: [{ id: 'output1', type: 'output', row: 0, x: 40, params: defaultParams('output') }],
+    // Rack pages (desktop tabs): a module lives on one page. Pages are a VIEW only: the
+    // compiler ignores them, so cables between pages work like any other cable.
+    pages: [{ id: 'p1', name: 'MAIN' }],
+    modules: [{ id: 'output1', type: 'output', page: 'p1', row: 0, x: 40, params: defaultParams('output') }],
     cables: [],
     samplePacks: [],
     localSounds: [],
@@ -63,13 +66,21 @@ export function redoChange() {
 export function loadPatch(p, { record = true } = {}) {
   if (record) checkpoint();
   patch = normalize(p);
+  viewPage = patch.pages[0].id;
   emit('reset', { load: true });
 }
 
 function normalize(p) {
   const out = { ...emptyPatch(), ...structuredClone(p) };
+  // patches from before pages: everything goes on one MAIN page
+  const seen = new Set();
+  out.pages = (Array.isArray(out.pages) ? out.pages : []).filter((pg) => pg?.id && !seen.has(pg.id) && seen.add(pg.id))
+    .map((pg) => ({ id: String(pg.id), name: String(pg.name ?? '').trim() || 'PAGE' }));
+  if (!out.pages.length) out.pages = [{ id: 'p1', name: 'MAIN' }];
+  const first = out.pages[0].id;
   out.modules = out.modules.filter((m) => MODULES[m.type]).map((m) => ({
     ...m,
+    page: seen.has(m.page) ? m.page : first,
     params: { ...defaultParams(m.type), ...m.params },
   }));
   const ids = new Set(out.modules.map((m) => m.id));
@@ -107,32 +118,114 @@ function nextId(type) {
   return `${type}${i}`;
 }
 
-const overlaps = (a, b) => a.row === b.row && a.x < b.x + MODULES[b.type].hp && b.x < a.x + MODULES[a.type].hp;
+// ---------------- pages ----------------
+// The page on screen is UI state (not saved, not undone); a stale id falls back to the first page.
+let viewPage = 'p1';
+export const getPages = () => patch.pages;
+export const currentPage = () => (patch.pages.some((p) => p.id === viewPage) ? viewPage : patch.pages[0].id);
+export const pageOf = (id) => findModule(id)?.page ?? patch.pages[0].id;
+export const pageModules = (page = currentPage()) => patch.modules.filter((m) => m.page === page);
 
+export function setPage(id) {
+  if (!patch.pages.some((p) => p.id === id) || id === currentPage()) return;
+  viewPage = id;
+  emit('page', { page: id });
+}
+
+export function addPage(name) {
+  checkpoint();
+  let i = 1;
+  while (patch.pages.some((p) => p.id === `p${i}`)) i++;
+  const page = { id: `p${i}`, name: (name ?? '').trim() || `PAGE ${patch.pages.length + 1}` };
+  patch.pages.push(page);
+  viewPage = page.id;
+  emit('pages', { added: page.id });
+  return page;
+}
+
+export function renamePage(id, name) {
+  const pg = patch.pages.find((p) => p.id === id);
+  const clean = (name ?? '').trim().slice(0, 20);
+  if (!pg || !clean || clean === pg.name) return;
+  checkpoint();
+  pg.name = clean;
+  emit('pages', {});
+}
+
+// dir -1 = one tab left, +1 = one tab right
+export function shiftPage(id, dir) {
+  const i = patch.pages.findIndex((p) => p.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= patch.pages.length) return;
+  checkpoint();
+  [patch.pages[i], patch.pages[j]] = [patch.pages[j], patch.pages[i]];
+  emit('pages', {});
+}
+
+// Drag-reorder: put page `id` at position `to` (index in the list after removing it)
+export function movePage(id, to) {
+  const i = patch.pages.findIndex((p) => p.id === id);
+  const j = Math.max(0, Math.min(patch.pages.length - 1, to));
+  if (i < 0 || i === j) return;
+  checkpoint();
+  const [pg] = patch.pages.splice(i, 1);
+  patch.pages.splice(j, 0, pg);
+  emit('pages', {});
+}
+
+// Deleting a page deletes its modules (and every cable touching them), as ONE undo step.
+export function deletePage(id) {
+  if (patch.pages.length < 2 || !patch.pages.some((p) => p.id === id)) return;
+  checkpoint();
+  const gone = new Set(pageModules(id).map((m) => m.id));
+  const i = patch.pages.findIndex((p) => p.id === id);
+  patch.pages = patch.pages.filter((p) => p.id !== id);
+  if (viewPage === id) viewPage = patch.pages[Math.max(0, i - 1)].id;
+  patch.modules = patch.modules.filter((m) => !gone.has(m.id));
+  patch.cables = patch.cables.filter((c) => !gone.has(c.from.m) && !gone.has(c.to.m));
+  patch.midiMap = patch.midiMap.filter((x) => !gone.has(x.m));
+  patch.hotkeys = Object.fromEntries(Object.entries(patch.hotkeys ?? {}).filter(([, m]) => !gone.has(m)));
+  emit('reset');
+}
+
+// Send a module to another page (first free slot there). Its cables stay plugged in.
+export function moveToPage(id, page) {
+  const m = findModule(id);
+  if (!m || m.page === page || !patch.pages.some((p) => p.id === page)) return;
+  checkpoint();
+  const pos = freeSlot(m.type, 0, page);
+  Object.assign(m, { page, ...pos });
+  emit('structure', { moved: id });
+}
+
+const overlaps = (a, b) => a.page === b.page && a.row === b.row && a.x < b.x + MODULES[b.type].hp && b.x < a.x + MODULES[a.type].hp;
+
+// candidate.page missing = the page on screen
 export function fits(candidate, ignoreId) {
   if (candidate.x < 0 || candidate.row < 0) return false;
-  return !patch.modules.some((m) => m.id !== ignoreId && overlaps(candidate, m));
+  const c = { ...candidate, page: candidate.page ?? currentPage() };
+  return !patch.modules.some((m) => m.id !== ignoreId && overlaps(c, m));
 }
 
 // First free slot scanning rows top to bottom, left to right.
-export function freeSlot(type, preferRow = 0) {
+export function freeSlot(type, preferRow = 0, page = currentPage()) {
   const hp = MODULES[type].hp;
   for (let row = preferRow; row < preferRow + 20; row++) {
-    for (let x = 0; x <= ROW_HP - hp; x++) if (fits({ type, row, x })) return { row, x };
+    for (let x = 0; x <= ROW_HP - hp; x++) if (fits({ type, row, x, page })) return { row, x };
   }
-  return { row: rackRows(), x: 0 };
+  return { row: rackRows(page), x: 0 };
 }
 
 // Nearest free x in the row to the requested one (for drops onto occupied space).
-export function nearestFree(type, row, x, ignoreId) {
+export function nearestFree(type, row, x, ignoreId, page = currentPage()) {
   for (let d = 0; d < ROW_HP; d++) {
-    for (const cx of [x - d, x + d]) if (cx >= 0 && fits({ type, row, x: cx }, ignoreId)) return cx;
+    for (const cx of [x - d, x + d]) if (cx >= 0 && fits({ type, row, x: cx, page }, ignoreId)) return cx;
   }
   return null;
 }
 
-export const rackRows = () => Math.max(3, ...patch.modules.map((m) => m.row + 2));
-export const rackWidthHp = () => Math.max(ROW_HP, ...patch.modules.map((m) => m.x + MODULES[m.type].hp + 12));
+export const rackRows = (page = currentPage()) => Math.max(3, ...pageModules(page).map((m) => m.row + 2));
+export const rackWidthHp = (page = currentPage()) => Math.max(ROW_HP, ...pageModules(page).map((m) => m.x + MODULES[m.type].hp + 12));
 
 export function addModule(type, at) {
   const def = MODULES[type];
@@ -150,13 +243,14 @@ export function addModules(types) {
 }
 
 function placeModule(type, at) {
-  let pos = at && fits({ type, ...at }) ? at : null;
+  const page = at?.page ?? currentPage();
+  let pos = at && fits({ type, ...at, page }) ? { row: at.row, x: at.x } : null;
   if (at && !pos) {
-    const x = nearestFree(type, at.row, at.x);
+    const x = nearestFree(type, at.row, at.x, undefined, page);
     pos = x == null ? null : { row: at.row, x };
   }
-  pos ??= freeSlot(type);
-  const m = { id: nextId(type), type, ...pos, params: defaultParams(type) };
+  pos ??= freeSlot(type, 0, page);
+  const m = { id: nextId(type), type, page, ...pos, params: defaultParams(type) };
   patch.modules.push(m);
   emit('structure', { added: m.id });
   return m;
@@ -165,7 +259,7 @@ function placeModule(type, at) {
 export function duplicateModule(id) {
   const src = findModule(id);
   if (!src) return {};
-  const res = addModule(src.type, { row: src.row, x: src.x + MODULES[src.type].hp });
+  const res = addModule(src.type, { page: src.page, row: src.row, x: src.x + MODULES[src.type].hp });
   if (res.module) {
     res.module.params = structuredClone(src.params);
     if (src.color) res.module.color = src.color; // a copy stays in its color group

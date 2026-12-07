@@ -1,5 +1,5 @@
 // Custom panel widgets. Each returns { el, update(params), tick(cycle, meta) }.
-import { checkpoint, findModule, getPatch, setParam } from '../core/store.js';
+import { checkpoint, findModule, getPages, getPatch, setParam } from '../core/store.js';
 import { bjorklund, rand } from '@strudel/core';
 import { analysers, fridgeState, fridgeToggle, isPlaying, stutterPress, stutterState } from '../core/engine.js';
 import { DRUM_SOUNDS, ROOTS, chordNumeral, midiToNote, scaleSteps } from '../core/music.js';
@@ -1903,6 +1903,18 @@ function scope() {
   };
 }
 
+// PAGE OUT: an LCD naming the page it sits on (follows renames and moves; checked per frame, cheap)
+function pageName(mod) {
+  const el = h('div', { class: 'lcd w-pagename' });
+  const show = () => {
+    const pg = findModule(mod.id)?.page;
+    const name = (getPages().find((x) => x.id === pg)?.name ?? 'PAGE').toUpperCase();
+    if (el.textContent !== name) el.textContent = name;
+  };
+  show();
+  return { el, update: show, tick: show };
+}
+
 function meters() {
   const mk = () => {
     const segs = Array.from({ length: 12 }, (_, i) => h('i', { class: i >= 10 ? 'hot' : i >= 7 ? 'warm' : '' }));
@@ -2396,4 +2408,4 @@ function autoLane(mod) {
   };
 }
 
-export const WIDGETS = { autoLane, talkSlots, gearsDots, forkLights, logicVenn, breatheLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+export const WIDGETS = { pageName, autoLane, talkSlots, gearsDots, forkLights, logicVenn, breatheLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };

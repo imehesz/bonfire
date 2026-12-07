@@ -1,8 +1,8 @@
 // Patch graph -> Strudel REPL code.
-// Walks backwards from the OUTPUT module, compiling each module once. Outputs
+// Walks backwards from the OUTPUT module (and every PAGE OUT), compiling each module once. Outputs
 // that feed more than one input are hoisted into `const` declarations so the
 // generated code stays readable and identical to what plays.
-import { Expr, Raw, ident, printExpr } from './expr.js';
+import { Expr, Raw, fn, ident, printExpr } from './expr.js';
 import { MODULES, defaultParams } from '../modules/index.js';
 
 const HOIST_MIN_LEN = 18;
@@ -35,11 +35,14 @@ export function compilePatch(patch) {
   const bpm = clockMod ? clockMod.params.bpm : 120;
   const global = { bpm };
   const out = patch.modules.find((m) => m.type === 'output');
+  // PAGE OUTs are extra roots: whatever reaches one plays in the master mix too
+  const pageOuts = patch.modules.filter((m) => m.type === 'pageout');
+  const roots = [out, ...pageOuts].filter(Boolean);
 
   // Reference counts over the part of the graph that actually reaches OUTPUT.
   const refs = {};
   const reachable = new Set();
-  (function walk(id) {
+  function walk(id) {
     if (!id || reachable.has(id)) return;
     reachable.add(id);
     for (const src of Object.values(inputs[id] ?? {})) {
@@ -47,7 +50,8 @@ export function compilePatch(patch) {
       refs[key] = (refs[key] ?? 0) + 1;
       walk(src.m);
     }
-  })(out?.id);
+  }
+  for (const r of roots) walk(r.id);
 
   // STEMS: every patched, unmuted channel of every MIXER can be exported on its own. A sound can
   // only sit on one Strudel orbit, so each BOTTOM channel (nothing mixed into it from another
@@ -55,7 +59,7 @@ export function compilePatch(patch) {
   // mixer's orbits; the recorder sums orbits per stem, so any mix of levels exports in one pass.
   // DUCKs inside a bottom channel take base + n; a DUCK after a sub-MIXER ducks all its orbits.
   // Channels of the MIXERs feeding OUTPUT are the suggested (preselected) stems.
-  const tops = topMixers(out, inputs, byId);
+  const tops = topMixers(roots, inputs, byId);
   const stemOf = {}; // module id -> its bottom channel's base orbit
   const chanOrbits = {}; // mixer id -> { ch: base } for bottom channels (the MIXER adds keep(orbit))
   const mixerOrbits = new Map(); // mixer id -> Set of every orbit under it
@@ -156,7 +160,8 @@ export function compilePatch(patch) {
   }
 
   // Compile everything (even unpatched modules) so their LEDs/playheads have meta.
-  const main = out ? compileModule(out.id).main : null;
+  const mains = roots.map((r) => compileModule(r.id).main).filter(Boolean);
+  const main = mains.length > 1 ? fn('stack', ...mains) : mains[0] ?? null;
   for (const m of patch.modules) compileModule(m.id);
 
   const lines = [`// Bonfire STACK${patch.name ? ` · ${patch.name}` : ''}`];
@@ -175,7 +180,7 @@ export function compilePatch(patch) {
   if (main) {
     lines.push(main instanceof Raw ? main.text : printExpr(main));
   } else {
-    lines.push(out ? '// patch something into OUTPUT to hear it' : '// add an OUTPUT module to hear anything', 'silence');
+    lines.push(roots.length ? '// patch something into OUTPUT (or a PAGE OUT) to hear it' : '// add an OUTPUT module to hear anything', 'silence');
   }
   let code = lines.join('\n');
 
@@ -219,11 +224,10 @@ function throughPass(id, inputs, byId, test) {
   return false;
 }
 
-// The MIXERs feeding OUTPUT (L and/or R), maybe through FX-type modules: the suggested stems.
-function topMixers(out, inputs, byId) {
+// The MIXERs feeding OUTPUT (L and/or R) or a PAGE OUT, maybe through FX-type modules: the suggested stems.
+function topMixers(roots, inputs, byId) {
   const found = new Set();
-  if (!out) return found;
-  for (const src of Object.values(inputs[out.id] ?? {})) {
+  for (const src of roots.flatMap((r) => Object.values(inputs[r.id] ?? {}))) {
     let m = byId[src.m];
     for (let guard = 0; m && guard < 50; guard++) {
       if (m.type === 'mixer') {

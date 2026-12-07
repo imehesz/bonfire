@@ -33,7 +33,7 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 | CV       | a 0–1 signal                             | `.lpf(sine.slow(4).rangex(400, 3200))` |
 | CLOCK    | step length                              | sequencer `.fast()` / `.slow()`        |
 
-- `src/core/compile.js` walks back from OUTPUT and compiles each module once. An output that
+- `src/core/compile.js` walks back from OUTPUT (and every PAGE OUT) and compiles each module once. An output that
   feeds several inputs is hoisted into a `const`. Cycles are refused when you connect.
 - `src/core/engine.js` evaluates that same code with Strudel's REPL. Knob moves re-evaluate
   (debounced), and Strudel swaps patterns phase-locked, so nothing drops.
@@ -43,10 +43,10 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 
 ## Modules
 
-53 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
+54 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
 first table.
 
-### Strudel compatible (36)
+### Strudel compatible (37)
 
 These compile to plain Strudel: the code in the dock runs unchanged on strudel.cc.
 
@@ -88,6 +88,7 @@ These compile to plain Strudel: the code in the dock runs unchanged on strudel.c
 | DUCK | Mix | Sidechain pump: dips the input every time the trigger hits |
 | MIXER | Mix | Four channels with level, pan, low / high cut and mute |
 | OUTPUT | Mix | Master output, volume, meters and scope |
+| PAGE OUT | Mix | Sends a rack page straight to the master mix, with its own level and mute (as many as you like) |
 
 ### Bonfire STACK only (17)
 
