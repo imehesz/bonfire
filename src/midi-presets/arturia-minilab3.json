@@ -1,0 +1,22 @@
+{
+ "format": "bonfire-midi",
+ "version": 1,
+ "name": "Arturia MiniLab 3",
+ "match": "Minilab3",
+ "controller": "Minilab3 MIDI",
+ "direction": "hi",
+ "maps": [
+  { "src": "note:10:49", "m": "@", "k": "play", "type": "@" },
+  { "src": "note:10:50", "m": "@", "k": "rec", "type": "@" },
+  { "src": "cc:1:16", "m": "clock1", "k": "bpm", "type": "clock" },
+  { "src": "cc:1:74", "m": "output1", "k": "volume", "type": "output" },
+  { "src": "cc:1:82", "m": "mixer1", "k": "level0", "type": "mixer" },
+  { "src": "cc:1:83", "m": "mixer1", "k": "level1", "type": "mixer" },
+  { "src": "cc:1:85", "m": "mixer1", "k": "level2", "type": "mixer" },
+  { "src": "cc:1:17", "m": "mixer1", "k": "level3", "type": "mixer" },
+  { "src": "note:10:44", "m": "mixer1", "k": "mute0", "type": "mixer" },
+  { "src": "note:10:45", "m": "mixer1", "k": "mute1", "type": "mixer" },
+  { "src": "note:10:46", "m": "mixer1", "k": "mute2", "type": "mixer" },
+  { "src": "note:10:47", "m": "mixer1", "k": "mute3", "type": "mixer" }
+ ]
+}
