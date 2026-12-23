@@ -1958,3 +1958,116 @@ class BonfireReso extends AudioWorkletProcessor {
 }
 
 registerProcessor('bonfire-reso', BonfireReso);
+
+// COMP: a bus compressor + limiter. Unlike the bus effects above it is not fed by note sends: whole
+// Strudel orbits (after their reverb, delay, TAPE and DUCK) run through it, see routeComp() in
+// forge-audio.js. `trim` undoes the MIXER level set after the module on the way in and puts it back
+// on the way out, so turning a channel down never changes how hard it is squeezed.
+//   detector: loudest of L / R, lows eased off (so a kick doesn't pump everything) -> SQUEEZE sets
+//   the threshold, 6 dB soft knee -> ATTACK / RELEASE smoothing in dB -> automatic make-up -> MIX
+//   limiter: 2 ms look-ahead, nothing leaves louder than COMP_CEIL. The delay is always in, so
+//   switching LIMIT never shifts the timing.
+const COMP_CEIL = 0.89; // -1 dB
+const COMP_KNEE = 6;
+const COMP_DB = 20 / Math.LN10;
+class BonfireComp extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.p = { squeeze: 0.5, ratio: 2, attack: 0.03, release: 0.2, mix: 1, level: 1, limit: 1, trim: 1 };
+    this.now = null; // smoothed trim / mix / level / makeup
+    this.hp = [0, 0];
+    this.hold = 0; // gain reduction in dB, before and after the attack smoothing
+    this.gr = 0;
+    const n = (this.look = Math.max(8, Math.round(sampleRate * 0.002)));
+    this.dl = [new Float32Array(n), new Float32Array(n)]; // look-ahead delay
+    this.need = new Float32Array(n).fill(1); // gain each delayed sample needs to stay under the ceiling
+    this.box = new Float32Array(n).fill(1); // the last n held gains, averaged = a click-free ramp
+    this.sum = n;
+    this.lim = 1;
+    this.over = 0;
+    this.pos = 0;
+    this.shown = 0;
+    this.worst = 0;
+    this.count = 0;
+    this.dead = false;
+    this.port.onmessage = (e) => {
+      if (e.data.stop) this.dead = true;
+      else Object.assign(this.p, e.data);
+    };
+  }
+
+  process(inputs, outputs) {
+    if (this.dead) return false;
+    const inp = inputs[0];
+    const out = outputs[0];
+    const { p, look, dl, need, box, hp } = this;
+    const sr = sampleRate;
+    const thr = 6 - 30 * p.squeeze; // Strudel mixes run hot: peaks well over 0 dB are normal here
+    const slope = 1 - 1 / Math.max(1, p.ratio);
+    // make-up: most of what a sound peaking at 0 dB loses
+    const makeup = 10 ** ((Math.max(0, -thr) * slope * 0.8) / 20);
+    const v = (this.now ??= { trim: p.trim, mix: p.mix, level: p.level, makeup });
+    const aAtt = Math.exp(-1 / (sr * Math.max(0.0005, p.attack)));
+    const aRel = Math.exp(-1 / (sr * Math.max(0.01, p.release)));
+    const aLim = 1 - Math.exp(-1 / (sr * 0.08));
+    const aHp = 1 - Math.exp((-2 * Math.PI * 80) / sr);
+    const n = out[0].length;
+    const L = inp?.[0];
+    const Rr = inp?.[1] ?? L;
+    for (let i = 0; i < n; i++) {
+      v.trim += (p.trim - v.trim) * 0.002;
+      v.mix += (p.mix - v.mix) * 0.002;
+      v.level += (p.level - v.level) * 0.002;
+      v.makeup += (makeup - v.makeup) * 0.002;
+      const l = (L?.[i] ?? 0) * v.trim;
+      const r = (Rr?.[i] ?? 0) * v.trim;
+      hp[0] += (l - hp[0]) * aHp;
+      hp[1] += (r - hp[1]) * aHp;
+      const det = Math.max(Math.abs(l - hp[0]), Math.abs(r - hp[1]));
+      const over = (det > 1e-5 ? COMP_DB * Math.log(det) : -100) - thr;
+      let want = 0;
+      if (over > COMP_KNEE / 2) want = over * slope;
+      else if (over > -COMP_KNEE / 2) want = (slope * (over + COMP_KNEE / 2) ** 2) / (2 * COMP_KNEE);
+      this.hold = Math.max(want, aRel * this.hold + (1 - aRel) * want);
+      this.gr = aAtt * this.gr + (1 - aAtt) * this.hold;
+      const g = ((1 - v.mix) + v.mix * v.makeup * Math.exp(-this.gr / COMP_DB)) * v.level;
+      const a = l * g;
+      const b = r * g;
+      // limiter: hold the smallest gain needed over the look-ahead, let go slowly, average
+      const k = this.pos;
+      const pk = Math.max(Math.abs(a), Math.abs(b));
+      need[k] = p.limit > 0.5 && pk > COMP_CEIL ? COMP_CEIL / pk : 1;
+      let m = 1;
+      if (need[k] < 1) this.over = look; // only look for peaks while there are any
+      if (this.over > 0) {
+        this.over--;
+        for (let j = 0; j < look; j++) if (need[j] < m) m = need[j];
+      }
+      this.lim = Math.min(m, this.lim + (1 - this.lim) * aLim);
+      this.sum += this.lim - box[k];
+      box[k] = this.lim;
+      dl[0][k] = a;
+      dl[1][k] = b;
+      const q = k + 1 === look ? 0 : k + 1; // the oldest sample
+      this.pos = q;
+      const lg = (this.sum / look) / Math.max(1e-3, v.trim);
+      out[0][i] = dl[0][q] * lg;
+      if (out[1]) out[1][i] = dl[1][q] * lg;
+      const total = this.gr * v.mix - COMP_DB * Math.log(this.lim);
+      if (total > this.worst) this.worst = total;
+    }
+    this.sum = box.reduce((x, y) => x + y, 0); // no rounding drift
+    if (++this.count >= 12) {
+      // ~30 times a second: the display's gain reduction
+      this.count = 0;
+      if (Math.abs(this.worst - this.shown) > 0.05) {
+        this.shown = this.worst;
+        this.port.postMessage({ gr: this.worst });
+      }
+      this.worst = 0;
+    }
+    return true;
+  }
+}
+
+registerProcessor('bonfire-comp', BonfireComp);

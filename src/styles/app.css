@@ -1154,6 +1154,11 @@ body.midi-learn .module .ctl[data-param]:not([data-param='color']):not(.sound), 
 .module.fridge-on .w-fridge { color: #9fe2ff; text-shadow: 0 0 6px rgba(127, 214, 255, 0.7); }
 
 /* STUTTER */
+.w-comp { display: flex; align-items: center; gap: 8px; width: 150px; padding: 6px 8px; font-size: 11px; box-sizing: border-box; }
+.w-comp span { flex: 0 0 48px; text-align: right; white-space: nowrap; }
+.comp-bar { flex: 1; display: flex; gap: 2px; height: 12px; }
+.comp-bar i { flex: 1; background: currentColor; opacity: 0.16; }
+.comp-bar i.on { opacity: 1; }
 .module[data-type='stutter'] .mod-ctls { gap: 8px; }
 .module[data-type='stutter'] [data-action='stutter'] button { width: 46px; height: 46px; }
 .module.stutter-on [data-action='stutter'] .led { background: #ff9d2e; box-shadow: 0 0 6px #ff9d2e, 0 0 14px rgba(255, 157, 46, 0.6); }

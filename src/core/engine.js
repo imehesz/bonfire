@@ -5,9 +5,9 @@ import {
   webaudioOutput,
 } from '@strudel/webaudio';
 import { initStrudel } from './strudel.js';
-import { busFxEvents, fridgeReset, fridgeState, fridgeToggle, loadForge, routeTape, stutterOff, stutterOn, stutterState } from './forge-audio.js';
+import { busFxEvents, compReduction, fridgeReset, fridgeState, fridgeToggle, installDoors, loadForge, pruneComps, routeComp, routeTape, stutterOff, stutterOn, stutterState } from './forge-audio.js';
 
-export { fridgeReset, fridgeState, fridgeToggle, stutterState };
+export { compReduction, fridgeReset, fridgeState, fridgeToggle, stutterState };
 import { noteOut, resetMeter, startMeter } from './perfmeter.js';
 import { registerSoundfonts } from '@strudel/soundfonts';
 import dirtSubset from './dirt-subset.json';
@@ -56,6 +56,7 @@ export function boot() {
     defaultOutput: (hap, ...rest) => {
       const send = (h) => {
         const tape = h.value?.bus != null;
+        routeComp(h.value); // COMP: puts this note's orbit through its compressor
         if (tape) routeTape(h.value);
         noteOut(rest[3], rest[1], h.value); // load meter: voices + late notes (rest = deadline, duration, cps, t)
         const done = webaudioOutput(h, ...rest);
@@ -72,6 +73,7 @@ export function boot() {
     },
     afterEval: ({ code }) => {
       evaluatedCode = code;
+      pruneComps(code);
       if (state.error) {
         state.error = null;
         emit();
@@ -93,6 +95,7 @@ export async function unlockAudio() {
   await (audioInit ??= initAudio()); // loads the AudioWorklets (supersaw, crush, ...)
   await loadForge(); // Bonfire-only sounds (STRING, ...)
   await boot();
+  installDoors(); // before the first note makes an orbit
   attachOutputStage();
   startMeter();
 }

@@ -782,6 +782,61 @@ export const reso = {
   },
 };
 
+// ---- COMP: bus compressor + limiter ----
+// Not a send like the effects above: .bfcomp() tags the notes, and the engine runs the whole orbit
+// they play on (reverb, echoes and ducking included) through the compressor (core/forge-audio.js
+// routeComp). Sounds without an orbit of their own get a private one, so nothing else is squeezed.
+// The tag also remembers the postgain a note had here, so a later MIXER level doesn't change the squeeze.
+register('bfcomp', (id, set, pat) => {
+  // Strudel reads 'a:b:c' as a list, which prints with commas: back to colons
+  const tag = `${plain(id)}|${plain(set).replace(/,/g, ':')}`;
+  return pat.withValue((v) => {
+    if (typeof v !== 'object' || v === null) return v;
+    const mine = `${tag}|${v.postgain ?? 1}`;
+    return { ...v, bfcomp: v.bfcomp ? `${v.bfcomp},${mine}` : mine };
+  });
+}, false);
+
+export const COMP_PRESETS = [
+  { v: 'glue', l: 'GLUE', ratio: 2, attack: 0.03, release: 0.2, mix: 1 },
+  { v: 'punch', l: 'PUNCH', ratio: 4, attack: 0.03, release: 0.08, mix: 1 },
+  { v: 'smash', l: 'SMASH', ratio: 12, attack: 0.003, release: 0.08, mix: 0.5 },
+  { v: 'pump', l: 'PUMP', ratio: 8, attack: 0.005, release: 0.35, mix: 1 },
+];
+
+export const comp = {
+  type: 'comp',
+  name: 'COMP',
+  title: 'Bus Compressor',
+  category: 'Bonfire Only',
+  strudel: false,
+  hp: 12,
+  description: 'Makes separate sounds feel like one record: it turns the loud moments down and brings everything else up, so drums hit harder and a mix holds together. Best place: between your last MIXER and OUTPUT, or on one MIXER channel (just the drums, just the bass). It hears the reverb, echoes and DUCK pumping of whatever comes in, too. STYLE picks a character: GLUE (gentle, for a whole mix), PUNCH (lets the hit through, then grabs: drums), SMASH (flattened and blended with the original: huge drums), PUMP (breathes in time with the kick). SQUEEZE is how much of it you get; the bar shows how far it is turning the sound down right now (2 to 4 dB is plenty for a whole mix). The volume lost is made up automatically; LEVEL is a trim after that. RATIO is how firmly it holds loud sounds, ATTACK how long a hit gets through before it grabs, RELEASE how fast it lets go, MIX blends the untouched sound back in. LIMIT stops peaks just under maximum, so the output of COMP never clips. Patch it after SCORCH, STUTTER and FRIDGE, not before them. When you export stems, a COMP on one channel is in that stem; one shared by the whole mix is only in the full mix.',
+  params: {
+    preset: { kind: 'data', default: 'glue' },
+    squeeze: { kind: 'knob', label: 'SQUEEZE', min: 0, max: 1, default: 0.5, size: 'lg' },
+    level: { kind: 'knob', label: 'LEVEL', min: 0, max: 2, default: 1 },
+    ratio: { kind: 'knob', label: 'RATIO', min: 1.5, max: 20, default: 2, curve: 'log', size: 'sm' },
+    attack: { kind: 'knob', label: 'ATTACK', min: 0.001, max: 0.1, default: 0.03, curve: 'log', unit: 's', size: 'sm' },
+    release: { kind: 'knob', label: 'RELEASE', min: 0.03, max: 1, default: 0.2, curve: 'log', unit: 's', size: 'sm' },
+    mix: { kind: 'knob', label: 'MIX', min: 0, max: 1, default: 1, size: 'sm' },
+    limit: { kind: 'toggle', label: 'LIMIT', default: true },
+  },
+  inputs: { in: { type: 'pattern', label: 'IN' } },
+  outputs: { out: { type: 'pattern', label: 'OUT' } },
+  layout: [['widget:compMeter'], ['widget:compPresets'], ['squeeze', 'level'], ['ratio', 'attack', 'release'], ['mix', 'limit'], ['in:in', 'out:out']],
+  compile(ctx) {
+    const e = ctx.in('in');
+    if (!e) return { out: null };
+    const p = ctx.p;
+    // sounds from a MIXER or a DUCK keep their orbits; anything without one moves to COMP's own
+    const orbit = (ctx.stemOrbit ?? 1) + 50 + (parseInt(ctx.id.replace(/\D/g, ''), 10) || 1);
+    ctx.useOrbit?.(orbit);
+    const set = [p.squeeze.toFixed(2), p.ratio.toFixed(1), p.attack.toFixed(4), p.release.toFixed(3), p.mix.toFixed(2), p.level.toFixed(2), p.limit ? 1 : 0].join(':');
+    return { out: e.call('keep', fn('orbit', num(orbit))).call('bfcomp', str(ctx.id), str(set)) };
+  },
+};
+
 // ---- VECTOR: four waves on the corners of a square, a joystick point mixes them ----
 // The point (the PUCK) sits at X/Y; the vector envelope moves it along a 5-point PATH while the
 // note plays (point 0 = where every note starts). Path points are offsets from the puck in

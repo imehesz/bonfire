@@ -1,7 +1,7 @@
 // Custom panel widgets. Each returns { el, update(params), tick(cycle, meta) }.
 import { checkpoint, findModule, getPages, getPatch, setParam } from '../core/store.js';
 import { bjorklund, rand } from '@strudel/core';
-import { analysers, fridgeState, fridgeToggle, isPlaying, stutterPress, stutterState } from '../core/engine.js';
+import { analysers, compReduction, fridgeState, fridgeToggle, isPlaying, stutterPress, stutterState } from '../core/engine.js';
 import { DRUM_SOUNDS, ROOTS, chordNumeral, midiToNote, scaleSteps } from '../core/music.js';
 import { ARP_SLOTS, CHAIN_INPUTS, CHAIN_SLOTS, CHORD_MOODS, CHORD_PRESETS, CHORD_QUALITIES, CHORD_SLOTS, OCT_MAX, TURING_BITS, arpOrder, beats, chordPlan, randomBits, turingStatus } from '../modules/sources.js';
 import { FENV_PRESETS, khaozPath } from '../modules/processors.js';
@@ -13,7 +13,7 @@ import { logicMode } from '../modules/logic.js';
 import { breatheLevel, breathePlan } from '../modules/breathe.js';
 import { GEAR_CHANNELS, gearChannel } from '../modules/gears.js';
 import { TALK_SLOTS, VOWELS, talkSlots as talkUsed } from '../modules/talk.js';
-import { FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPresetParams, vectorCurve, vectorMotionParams, vectorPoints } from '../modules/forge.js';
+import { COMP_PRESETS, FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPresetParams, vectorCurve, vectorMotionParams, vectorPoints } from '../modules/forge.js';
 import { closePopover, h, hideTip, popover, s, showTip } from './dom.js';
 import { editValue, knob, select } from './controls.js';
 import { noteEntry, setCursor } from './midi.js';
@@ -2028,6 +2028,59 @@ function fridgeDoor(mod) {
   };
 }
 
+// COMP: how many dB it is turning the sound down right now (fills from the right, like a hardware
+// gain-reduction meter), and the STYLE picker (same idea as FILTER ENV's SHAPE).
+const COMP_BARS = 12; // one dB each
+function compMeter(mod) {
+  const cells = Array.from({ length: COMP_BARS }, () => h('i'));
+  const text = h('span', {}, '0.0 dB');
+  let shown = '';
+  let level = 0;
+  return {
+    el: h('div', { class: 'lcd w-comp' }, h('div', { class: 'comp-bar' }, cells), text),
+    update() {},
+    tick() {
+      const now = isPlaying() ? compReduction(mod.id) : 0;
+      level = Math.max(now, level - 0.25); // falls slowly enough to read
+      if (level < 0.05) level = 0;
+      const label = `${level ? '-' : ''}${level.toFixed(1)} dB`;
+      if (label === shown) return;
+      shown = label;
+      text.textContent = label;
+      const lit = Math.round(level);
+      cells.forEach((c, i) => c.classList.toggle('on', COMP_BARS - i <= lit));
+    },
+  };
+}
+
+const COMP_PRESET_KEYS = ['ratio', 'attack', 'release', 'mix'];
+function compPresets(mod) {
+  const pick = (pr) => {
+    checkpoint();
+    for (const k of [...COMP_PRESET_KEYS, 'preset']) setParam(mod.id, k, k === 'preset' ? pr.v : pr[k], { record: false });
+  };
+  const step = (d) => {
+    const i = COMP_PRESETS.findIndex((pr) => pr.v === findModule(mod.id).params.preset);
+    pick(COMP_PRESETS[(i + d + COMP_PRESETS.length) % COMP_PRESETS.length]);
+  };
+  const disp = h('button', { class: 'lcd sel-disp', onpointerdown: stop });
+  disp.addEventListener('click', () => {
+    const cur = findModule(mod.id).params.preset;
+    popover(disp, h('div', { class: 'pick-list' }, COMP_PRESETS.map((pr) => h('button', {
+      class: `pick ${pr.v === cur ? 'active' : ''}`, onclick: () => { closePopover(); pick(pr); },
+    }, pr.l))), { className: 'pop-select' });
+  });
+  const arrow = (d, t) => h('button', { class: 'sel-arrow', onpointerdown: stop, onclick: () => step(d) }, t);
+  return {
+    el: h('div', { class: 'ctl select' }, h('div', { class: 'sel-body' }, arrow(-1, '‹'), disp, arrow(1, '›')), h('label', {}, 'STYLE')),
+    update(p) {
+      const pr = COMP_PRESETS.find((x) => x.v === p.preset);
+      disp.textContent = pr && COMP_PRESET_KEYS.every((k) => Math.abs(pr[k] - p[k]) < 0.0005) ? pr.l : 'CUSTOM';
+    },
+    tick() {},
+  };
+}
+
 // STUTTER: same idea as FRIDGE's display. The STUTTER push button arrives as an action.
 function stutterLamp(mod) {
   const el = h('div', { class: 'lcd w-fridge' }, 'READY');
@@ -2408,4 +2461,4 @@ function autoLane(mod) {
   };
 }
 
-export const WIDGETS = { pageName, autoLane, talkSlots, gearsDots, forkLights, logicVenn, breatheLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+export const WIDGETS = { compMeter, compPresets, pageName, autoLane, talkSlots, gearsDots, forkLights, logicVenn, breatheLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };

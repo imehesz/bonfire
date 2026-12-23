@@ -43,7 +43,7 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 
 ## Modules
 
-54 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
+55 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
 first table.
 
 ### Strudel compatible (37)
@@ -90,7 +90,7 @@ These compile to plain Strudel: the code in the dock runs unchanged on strudel.c
 | OUTPUT | Mix | Master output, volume, meters and scope |
 | PAGE OUT | Mix | Sends a rack page straight to the master mix, with its own level and mute (as many as you like) |
 
-### Bonfire STACK only (17)
+### Bonfire STACK only (18)
 
 These use Bonfire's own DSP. They patch like any other module, but a patch that uses even one
 of them only plays inside Bonfire STACK. The app flags it: the cards carry a NOT STRUDEL badge,
@@ -105,6 +105,7 @@ the faceplates say BONFIRE ONLY, the code view says so at the top and OPEN IN ST
 | MIRAGE | Effect | Chorus, string-ensemble and flanger |
 | SCORCH | Effect | Distortion: overdrive, distortion and fuzz, with a speaker cabinet |
 | RESONATOR | Effect | Sympathetic strings: drums or noise set six tuned strings ringing, tuned by hand or by a CHORDS |
+| COMP | Effect | Bus compressor and limiter: glues a whole mix together or makes drums hit harder |
 | STRING | Sound | Plucked string (Karplus-Strong) |
 | GROWL | Sound | Saw or square through a filter shaken at audio rate: growls and vowels |
 | FOLD | Sound | Wavefolder voice: a sine folded back on itself for bright overtones |

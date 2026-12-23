@@ -498,12 +498,158 @@ export function stutterState(id) {
   return f.state;
 }
 
-// A newly loaded patch starts with nothing frozen, no stutter and no old reverb tail.
+// A newly loaded patch starts with nothing frozen, no stutter, no old reverb tail and no COMP routing.
 export function fridgeReset() {
+  if (comps.size) pruneComps('');
   for (const f of busFx.values()) {
     if (f.kind === 'halo' || f.kind === 'reso') f.node.port.postMessage({ clear: true });
     else if (f.kind === 'stutter') f.node.port.postMessage({ off: true });
     else if (f.state !== 'off') f.node.port.postMessage({ release: true });
     f.state = 'off';
   }
+}
+
+// ---- COMP: whole orbits run through a compressor ----
+// Every orbit reaches Strudel's output through a "door" (installDoors, before any orbit exists).
+// Notes that went through a COMP carry bfcomp = "id|settings|postgain" (several, comma-separated,
+// when a channel COMP feeds a master COMP): their orbit's door is switched from the output to that
+// chain of compressors, so reverb, delay, TAPE and DUCK are all heard by it.
+const doors = new WeakMap(); // orbit.output -> { door, direct, chain, gen }
+const comps = new Map(); // module id -> { ctx, node, tap, link, tail, merger, next, key, gr }
+let codeGen = 0; // counts evaluations, so an orbit's tag can be told from one of an older patch
+let codeAt = 0;
+const COMP_KEYS = ['squeeze', 'ratio', 'attack', 'release', 'mix', 'level', 'limit'];
+const stereoGain = (ctx) => new GainNode(ctx, { gain: 1, channelCount: 2, channelCountMode: 'explicit' });
+
+export function installDoors() {
+  const out = getSuperdoughAudioController().output;
+  if (out.bfConnect) return;
+  out.bfConnect = out.connectToDestination;
+  out.connectToDestination = (input, channels) => {
+    const ctx = getAudioContext();
+    const door = stereoGain(ctx);
+    const direct = stereoGain(ctx);
+    input.connect(door);
+    door.connect(direct);
+    out.bfConnect(direct, channels);
+    doors.set(input, { door, direct, chain: '', gen: 0 });
+  };
+}
+
+function compOf(id) {
+  const ctx = getAudioContext();
+  const out = getSuperdoughAudioController().output;
+  let c = comps.get(id);
+  if (!c || c.ctx !== ctx) {
+    try {
+      const node = new AudioWorkletNode(ctx, 'bonfire-comp', {
+        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit',
+      });
+      c = { ctx, node, tap: stereoGain(ctx), link: stereoGain(ctx), tail: null, merger: null, next: null, key: '', gr: 0 };
+      node.connect(c.tap); // never moved: the stem recorder listens here
+      c.tap.connect(c.link);
+      const me = c;
+      node.port.onmessage = (e) => (me.gr = e.data.gr);
+      comps.set(id, c);
+    } catch {
+      return null; // worklet not loaded yet (audio still starting)
+    }
+  }
+  if (c.merger !== out.channelMerger) {
+    // new, or superdough rebuilt its output
+    c.tail = stereoGain(ctx);
+    out.bfConnect(c.tail, [0, 1]);
+    c.merger = out.channelMerger;
+    c.next = null;
+  }
+  return c;
+}
+
+function setChain(d, ids) {
+  const list = ids.map(compOf);
+  if (list.some((c) => !c)) return;
+  list.forEach((c, i) => {
+    const next = list[i + 1]?.node ?? c.tail;
+    if (c.next === next) return;
+    c.link.disconnect();
+    c.link.connect(next);
+    c.next = next;
+  });
+  const chain = ids.join(',');
+  if (d.chain === chain) return;
+  d.door.disconnect();
+  d.door.connect(list[0]?.node ?? d.direct);
+  d.chain = chain;
+}
+
+// Called for every event just before it plays.
+export function routeComp(v) {
+  if (!v || typeof v !== 'object') return;
+  const ctrl = getSuperdoughAudioController();
+  const o = v.orbit ?? 1;
+  if (v.bfcomp == null) {
+    // repatched past the COMP: the running code plays this orbit without one, so back to the output
+    const d = ctrl.nodes[o] && doors.get(ctrl.nodes[o].output);
+    if (d?.chain && d.gen !== codeGen && performance.now() - codeAt > 400) setChain(d, []);
+    return;
+  }
+  const d = doors.get(ctrl.getOrbit(o, [0, 1]).output);
+  if (!d) return;
+  d.gen = codeGen;
+  const entries = String(v.bfcomp).split(',').map((x) => x.split('|'));
+  setChain(d, entries.map(([id]) => id));
+  const post = v.postgain ?? 1;
+  for (const [id, set, pg] of entries) {
+    const c = comps.get(id);
+    if (!c) continue;
+    const nums = set.split(':').map(Number);
+    const knobs = Object.fromEntries(COMP_KEYS.map((k, i) => [k, nums[i]]));
+    // silent events (a DUCK's trigger) say nothing about the level
+    if (post > 1e-3 && Number(pg) > 1e-3) c.trim = Math.min(20, Math.max(0.05, Number(pg) / post));
+    knobs.trim = c.trim ?? 1;
+    const key = JSON.stringify(knobs);
+    if (key === c.key) continue;
+    c.node.port.postMessage(knobs);
+    c.key = key;
+  }
+}
+
+// After every evaluation: a COMP that is no longer in the code lets go of its orbits.
+export function pruneComps(code) {
+  codeGen++;
+  codeAt = performance.now();
+  for (const [id, c] of comps) {
+    if (new RegExp(`bfcomp\\(['"\`]${id}['"\`]`).test(code)) continue;
+    for (const orbit of Object.values(getSuperdoughAudioController().nodes)) {
+      const d = doors.get(orbit.output);
+      if (d?.chain.split(',').includes(id)) setChain(d, d.chain.split(',').filter((x) => x !== id));
+    }
+    c.node.port.postMessage({ stop: true });
+    c.node.disconnect();
+    c.link.disconnect();
+    comps.delete(id);
+  }
+}
+
+// Gain reduction right now in dB (0 = not squeezing), for the display.
+export const compReduction = (id) => comps.get(id)?.gr ?? 0;
+
+// What to record for a stem made of these orbits: after a COMP that only this stem goes through
+// (a channel COMP), before one it shares with other stems (a master COMP).
+export function stemSources(orbits) {
+  const ctrl = getSuperdoughAudioController();
+  const mine = new Set(orbits.map(String));
+  const sources = new Set();
+  for (const o of orbits) {
+    const output = ctrl.getOrbit(o, [0, 1]).output;
+    let src = output;
+    for (const id of (doors.get(output)?.chain ?? '').split(',').filter(Boolean)) {
+      const shared = Object.entries(ctrl.nodes)
+        .some(([k, orb]) => !mine.has(k) && doors.get(orb.output)?.chain.split(',').includes(id));
+      if (shared || !comps.has(id)) break;
+      src = comps.get(id).tap;
+    }
+    sources.add(src);
+  }
+  return [...sources];
 }

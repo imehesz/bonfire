@@ -4,6 +4,7 @@
 // STEMS: one session can run several taps at once (the full mix + one per stem, each
 // summing that stem's Strudel orbits), all starting and ending on the same sample.
 import { getAudioContext, getSuperdoughAudioController } from '@strudel/webaudio';
+import { stemSources } from './forge-audio.js';
 
 // Runs on the audio thread: drops frames before `startAt` (an AudioContext time),
 // batches the rest and posts them back. `stop` flushes what's left and ends it.
@@ -128,7 +129,7 @@ export async function startStems(stems, { startAt, endAt, mix = true }) {
   if (mix) taps.push(await makeTap(ctx, 'full mix', [ctrl.output.channelMerger]));
   for (const st of stems) {
     // creates the orbit now if nothing has played on it yet (same channels Strudel would use)
-    taps.push(await makeTap(ctx, st.name, st.orbits.map((o) => ctrl.getOrbit(o, [0, 1]).output)));
+    taps.push(await makeTap(ctx, st.name, stemSources(st.orbits)));
   }
   await begin(ctx, taps, startAt, endAt, true);
   return Promise.all(taps.map((t) => t.finished)); // resolves when the take ends by itself
