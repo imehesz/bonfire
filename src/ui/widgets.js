@@ -17,6 +17,7 @@ import { COMP_PRESETS, FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPre
 import { closePopover, h, hideTip, popover, s, showTip } from './dom.js';
 import { editValue, knob, select } from './controls.js';
 import { noteEntry, setCursor } from './midi.js';
+import { cvToolsRange } from '../modules/cvtools.js';
 import { AUTO_SHAPES, autoCurve, autoSegments, autoShape, autoValueAt } from '../modules/automation.js';
 import { recHand, recState, recToggle } from './autorec.js';
 
@@ -2028,6 +2029,35 @@ function fridgeDoor(mod) {
   };
 }
 
+// CV TOOLS: the range that comes out, 0 (left) to 1 (right), plus what it reads as in percent.
+// "MAX" = the two signals together would go over the top, so the peaks are flattened.
+function cvRange(mod) {
+  const lit = h('i');
+  const text = h('span', {});
+  let p = null;
+  let shown = '';
+  const draw = () => {
+    if (!p) return;
+    const wired = getPatch().cables.filter((k) => k.to.m === mod.id).map((k) => k.to.j);
+    const { lo, hi } = cvToolsRange(p, { a: wired.includes('a'), b: wired.includes('b') });
+    const pct = (v) => Math.round(Math.min(1, v) * 100);
+    const label = hi - lo < 0.005 ? `${pct(lo)}%` : `${pct(lo)}-${pct(hi)}%${hi > 1.001 ? ' MAX' : ''}`;
+    if (label === shown) return;
+    shown = label;
+    text.textContent = label;
+    lit.style.left = `${Math.min(97, pct(lo))}%`;
+    lit.style.width = `${Math.max(3, pct(hi) - pct(lo))}%`;
+  };
+  return {
+    el: h('div', { class: 'lcd w-cv-range' }, h('div', { class: 'cv-bar' }, lit), text),
+    update(params) {
+      p = params;
+      draw();
+    },
+    tick: draw, // cables come and go without a param change
+  };
+}
+
 // COMP: how many dB it is turning the sound down right now (fills from the right, like a hardware
 // gain-reduction meter), and the STYLE picker (same idea as FILTER ENV's SHAPE).
 const COMP_BARS = 12; // one dB each
@@ -2461,4 +2491,4 @@ function autoLane(mod) {
   };
 }
 
-export const WIDGETS = { compMeter, compPresets, pageName, autoLane, talkSlots, gearsDots, forkLights, logicVenn, breatheLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+export const WIDGETS = { cvRange, compMeter, compPresets, pageName, autoLane, talkSlots, gearsDots, forkLights, logicVenn, breatheLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };

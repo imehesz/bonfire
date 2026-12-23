@@ -52,16 +52,16 @@ export const filter = {
   title: 'Filter & Tone Shaper',
   category: 'Shape',
   hp: 8,
-  description: 'Lowpass darkens, highpass thins, bandpass leaves a narrow slice. RES adds a whistling peak at the cutoff. Patch an LFO into CV and AMT sets how many octaves it sweeps up.',
+  description: 'Lowpass darkens, highpass thins, bandpass leaves a narrow slice. RES adds a whistling peak at the cutoff. Patch an LFO into CV and AMT sets how many octaves it sweeps up. A signal in RES CV moves the RES knob for you, from nothing up to where the knob is set.',
   params: {
     type: { kind: 'switch', label: 'TYPE', options: [{ v: 'lp', l: 'LP' }, { v: 'hp', l: 'HP' }, { v: 'bp', l: 'BP' }], default: 'lp', structural: true },
     cutoff: { kind: 'knob', label: 'CUTOFF', min: 20, max: 20000, default: 2000, curve: 'log', size: 'lg', unit: 'Hz' },
     res: { kind: 'knob', label: 'RES', min: 0, max: 20, default: 0 },
     amt: { kind: 'knob', label: 'AMT', min: 0, max: 1, default: 0.5, size: 'sm' },
   },
-  inputs: { in: { type: 'pattern', label: 'IN' }, cv: { type: 'cv', label: 'CV' } },
+  inputs: { in: { type: 'pattern', label: 'IN' }, cv: { type: 'cv', label: 'CV' }, rescv: { type: 'cv', label: 'RES CV' } },
   outputs: { out: { type: 'pattern', label: 'OUT' } },
-  layout: [['type'], ['cutoff'], ['res', 'amt'], ['in:in', 'in:cv', 'out:out']],
+  layout: [['type'], ['cutoff'], ['res', 'amt'], ['in:cv', 'in:rescv'], ['in:in', 'out:out']],
   compile(ctx) {
     let e = ctx.in('in');
     if (!e) return { out: null };
@@ -74,6 +74,8 @@ export const filter = {
     } else {
       e = e.call(f, num(cut));
     }
+    const resCv = ctx.in('rescv');
+    if (resCv && ctx.p.res > 0.05) return { out: e.call(q, resCv.call('range', num(0), num(ctx.p.res, 1))) };
     return { out: setIf(e, q, ctx.p.res, 0, 1) };
   },
 };
@@ -142,7 +144,7 @@ export const fx = {
   title: 'Effects',
   category: 'Shape',
   hp: 12,
-  description: 'Space and dirt. ROOM is reverb (SIZE = how big the hall), DELAY echoes in time with the clock, CRUSH lowers the bit depth, DRIVE saturates.',
+  description: 'Space and dirt. ROOM is reverb (SIZE = how big the hall), DELAY echoes in time with the clock, CRUSH lowers the bit depth, DRIVE saturates. A signal in the ROOM or DELAY jack moves that knob for you, from nothing up to where the knob is set (an AUTOMATION into DELAY throws echoes on the last bar only). Each note takes the value it finds when it starts.',
   params: {
     room: { kind: 'knob', label: 'ROOM', min: 0, max: 1, default: 0 },
     size: { kind: 'knob', label: 'SIZE', min: 0.5, max: 10, default: 2, size: 'sm' },
@@ -152,17 +154,19 @@ export const fx = {
     crush: { kind: 'rotary', label: 'CRUSH', options: [16, 12, 8, 6, 4, 3, 2].map((v) => ({ v, l: v === 16 ? 'OFF' : `${v}bit` })), default: 16, size: 'sm' },
     drive: { kind: 'knob', label: 'DRIVE', min: 0, max: 0.95, default: 0, size: 'sm' },
   },
-  inputs: { in: { type: 'pattern', label: 'IN' } },
+  inputs: { in: { type: 'pattern', label: 'IN' }, roomcv: { type: 'cv', label: 'ROOM' }, delaycv: { type: 'cv', label: 'DELAY' } },
   outputs: { out: { type: 'pattern', label: 'OUT' } },
-  layout: [['room', 'size', 'drive'], ['delay', 'time', 'feedback'], ['crush'], ['in:in', 'out:out']],
+  layout: [['room', 'size', 'drive'], ['delay', 'time', 'feedback'], ['crush'], ['in:roomcv', 'in:delaycv'], ['in:in', 'out:out']],
   compile(ctx) {
     let e = ctx.in('in');
     if (!e) return { out: null };
     const p = ctx.p;
-    if (p.room > 0.005) e = e.call('room', num(p.room, 2)).call('roomsize', num(p.size, 1));
+    // a CV sweeps its knob from 0 up to where the knob is set
+    const amount = (jack, v) => ctx.in(jack)?.call('range', num(0), num(v, 2)) ?? num(v, 2);
+    if (p.room > 0.005) e = e.call('room', amount('roomcv', p.room)).call('roomsize', num(p.size, 1));
     if (p.delay > 0.005) {
       const secs = p.time * (240 / ctx.global.bpm);
-      e = e.call('delay', num(p.delay, 2)).call('delaytime', num(secs)).call('delayfeedback', num(p.feedback, 2));
+      e = e.call('delay', amount('delaycv', p.delay)).call('delaytime', num(secs)).call('delayfeedback', num(p.feedback, 2));
     }
     e = e.callIf(p.crush < 16, 'crush', num(p.crush));
     e = setIf(e, 'shape', p.drive, 0, 2);
@@ -440,7 +444,7 @@ export const mixer = {
   title: '4-Channel Mixer',
   category: 'Mix',
   hp: 16,
-  description: 'Stacks up to four patterns so they play together, each with its own level, pan and mute. LO CUT trims the rumble below its frequency (keep it down on kick and bass, turn it up on everything else so the low end stays clean); HI CUT tames harsh tops. Fully counter-clockwise LO CUT / fully clockwise HI CUT = off; the little LED lights while a cut is on. A cut is a limit, not an override: if a FILTER or TAPE earlier in the chain already filters, it keeps working, but HI CUT never lets it get brighter than its setting, and LO CUT never lets it reach lower. ALL mutes the whole mix and leaves the channel mutes as they were. Click the thin line over a LVL knob to color-code that channel (e.g. to match the module patched into it); it is only a label, it never changes the sound.',
+  description: 'Stacks up to four patterns so they play together, each with its own level, pan and mute. LO CUT trims the rumble below its frequency (keep it down on kick and bass, turn it up on everything else so the low end stays clean); HI CUT tames harsh tops. Fully counter-clockwise LO CUT / fully clockwise HI CUT = off; the little LED lights while a cut is on. A cut is a limit, not an override: if a FILTER or TAPE earlier in the chain already filters, it keeps working, but HI CUT never lets it get brighter than its setting, and LO CUT never lets it reach lower. ALL mutes the whole mix and leaves the channel mutes as they were. Click the thin line over a LVL knob to color-code that channel (e.g. to match the module patched into it); it is only a label, it never changes the sound. CV 1 to CV 4 move the four LVL knobs for you, from silence up to where the knob is set (an AUTOMATION RISE fades a part in). Each note takes the level it finds when it starts, so a long held note does not change halfway.',
   params: {
     ...Object.fromEntries(CH.flatMap((i) => [
       [`tag${i}`, { kind: 'tag', label: `CH ${i + 1} COLOR`, default: '', hardware: true }],
@@ -452,17 +456,19 @@ export const mixer = {
     ])),
     muteAll: { kind: 'toggle', label: 'ALL', default: false, structural: true },
   },
-  inputs: Object.fromEntries(CH.map((i) => [`in${i}`, { type: 'pattern', label: `IN ${i + 1}` }])),
+  inputs: Object.fromEntries(CH.flatMap((i) => [[`in${i}`, { type: 'pattern', label: `IN ${i + 1}` }], [`cv${i}`, { type: 'cv', label: `CV ${i + 1}` }]])),
   outputs: { out: { type: 'pattern', label: 'MIX' } },
-  // rows sit on a 5-column grid (CSS) so each channel lines up over its IN jack
-  layout: [CH.map((i) => `tag${i}`), CH.map((i) => `level${i}`), CH.map((i) => `pan${i}`), CH.map((i) => `locut${i}`), CH.map((i) => `hicut${i}`), [...CH.map((i) => `mute${i}`), 'muteAll'], [...CH.map((i) => `in:in${i}`), 'out:out']],
+  // rows sit on a 5-column grid (CSS) so each channel lines up over its IN jack; the level CVs
+  // stack in the fifth column
+  layout: [CH.map((i) => `tag${i}`), [...CH.map((i) => `level${i}`), 'in:cv0'], [...CH.map((i) => `pan${i}`), 'in:cv1'], [...CH.map((i) => `locut${i}`), 'in:cv2'], [...CH.map((i) => `hicut${i}`), 'in:cv3'], [...CH.map((i) => `mute${i}`), 'muteAll'], [...CH.map((i) => `in:in${i}`), 'out:out']],
   compile(ctx) {
     if (ctx.p.muteAll) return { out: ident('silence') };
     const parts = [];
     for (const i of CH) {
       let e = ctx.in(`in${i}`);
       if (!e || ctx.p[`mute${i}`]) continue;
-      e = setIf(e, 'postgain', ctx.p[`level${i}`], 1, 2);
+      const cv = ctx.in(`cv${i}`);
+      e = cv ? e.call('postgain', cv.call('range', num(0), num(ctx.p[`level${i}`], 2))) : setIf(e, 'postgain', ctx.p[`level${i}`], 1, 2);
       e = setIf(e, 'pan', ctx.p[`pan${i}`], 0.5, 2);
       e = cutLimit(e, 'hpf', ctx.p[`locut${i}`], 20);
       e = cutLimit(e, 'lpf', ctx.p[`hicut${i}`], 20000);

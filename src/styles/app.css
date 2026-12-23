@@ -288,6 +288,8 @@ a { color: var(--accent); }
 }
 /* MIXER: one column per channel (+ MIX/ALL), so controls line up over their jacks */
 .module[data-type="mixer"] .mod-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); justify-items: center; gap: 5px; padding-left: 4px; padding-right: 4px; }
+/* its level CV jacks share the knob rows: no jack-panel shading there */
+.module[data-type="mixer"] .mod-ctls .mod-row.jacks { padding-top: 0; padding-bottom: 0; background: none; box-shadow: none; }
 /* GEARS: same five columns, channels 1-4 over their CLK / RHY jacks, CLK IN in the fifth */
 .module[data-type="gears"] .mod-row:not(:has([data-widget])) { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); justify-items: center; gap: 5px; padding-left: 4px; padding-right: 4px; }
 /* MIXER channel color tag: 2px line, bigger invisible hit area */
@@ -1154,6 +1156,12 @@ body.midi-learn .module .ctl[data-param]:not([data-param='color']):not(.sound), 
 .module.fridge-on .w-fridge { color: #9fe2ff; text-shadow: 0 0 6px rgba(127, 214, 255, 0.7); }
 
 /* STUTTER */
+.w-cv-range { width: 100px; padding: 6px 7px; font-size: 11px; box-sizing: border-box; text-align: center; white-space: nowrap; }
+.cv-bar { position: relative; height: 8px; margin-bottom: 9px; }
+/* scale marks under the bar: 0, 25, 50, 75, 100% */
+.cv-bar::after { content: ''; position: absolute; left: 0; right: 0; top: 10px; height: 4px; opacity: 0.6; background: linear-gradient(currentColor, currentColor) 0 0, linear-gradient(currentColor, currentColor) 25% 0, linear-gradient(currentColor, currentColor) 50% 0, linear-gradient(currentColor, currentColor) 75% 0, linear-gradient(currentColor, currentColor) 100% 0; background-size: 1px 100%; background-repeat: no-repeat; }
+.cv-bar::before { content: ''; position: absolute; inset: 0; background: currentColor; opacity: 0.16; }
+.cv-bar i { position: absolute; top: 0; bottom: 0; background: currentColor; }
 .w-comp { display: flex; align-items: center; gap: 8px; width: 150px; padding: 6px 8px; font-size: 11px; box-sizing: border-box; }
 .w-comp span { flex: 0 0 48px; text-align: right; white-space: nowrap; }
 .comp-bar { flex: 1; display: flex; gap: 2px; height: 12px; }
