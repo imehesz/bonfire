@@ -8,6 +8,7 @@ import { wouldCycle } from '../core/compile.js';
 import { skinCableSag } from '../core/skins.js';
 import { addLocalFiles } from '../core/samples.js';
 import { buildModule, paintPanel } from './module.js';
+import { markArrowField } from './arrows.js';
 import { recentColors, rememberColor } from './controls.js';
 import { h, menu, modal, s, toast } from './dom.js';
 import { midiMenuItems } from './midi.js';
@@ -253,6 +254,7 @@ export function sync() {
   markReachable(reachable);
   layout();
   if (selected && !ids.has(selected)) selectModule(null);
+  markArrowField();
 }
 
 // Modules on other pages stay built but hidden, so MIDI-mapped buttons and live state keep working.

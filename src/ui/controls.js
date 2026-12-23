@@ -262,7 +262,7 @@ export function select(mod, key, p) {
 }
 
 // ---- sound slot: picker popover + drop target for the SAMPLES tab ----
-export function soundPicker(anchor, current, onPick) {
+export function soundPicker(anchor, current, onPick, onStep) {
   const lib = library();
   const tabs = {
     ...Object.fromEntries(Object.entries(SOUND_CATEGORIES).map(([k, v]) => [k, v])),
@@ -287,20 +287,46 @@ export function soundPicker(anchor, current, onPick) {
     tabBar.append(h('button', { dataset: { tab: k }, onclick: () => { active = k; search.value = ''; render(); } }, k.replace(/ \(.*\)/, '')));
   }
   search.addEventListener('input', render);
+  // the search box has the keyboard, but while it is empty LEFT / RIGHT still step the field
+  search.addEventListener('keydown', (e) => {
+    if (!onStep || search.value || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    closePopover();
+    onStep(e.key === 'ArrowLeft' ? -1 : 1);
+  });
   render();
   popover(anchor, h('div', { class: 'sound-picker' }, search, tabBar, listEl), { className: 'pop-sounds' });
   setTimeout(() => search.focus(), 0);
 }
 
+const sameSound = (a, b) => a.toLowerCase() === b.toLowerCase(); // the engine ignores case too
+// The sounds ‹ › walk through: the category the current one is in, else its library group.
+function soundSiblings(name) {
+  const local = getLocalNames();
+  const has = (list) => list.some((n) => sameSound(n, name));
+  if (has(local)) return [...local];
+  return Object.values(SOUND_CATEGORIES).find(has)
+    ?? Object.values(library()).map((g) => g.map((x) => x.name)).find(has)
+    ?? SOUND_CATEGORIES.drums;
+}
+
 export function sound(mod, key, p) {
   const disp = h('button', { class: 'lcd sound-disp', onpointerdown: (e) => e.stopPropagation() });
-  const el = h('div', { class: 'ctl sound' }, disp, h('label', {}, p.label));
+  const step = (d) => {
+    const cur = findModule(mod.id).params[key];
+    let list = soundSiblings(cur);
+    if (p.recorded) list = list.filter((n) => n === cur || n.startsWith('gm_') || !SOUND_CATEGORIES.synth.includes(n));
+    const i = list.findIndex((n) => sameSound(n, cur));
+    setParam(mod.id, key, list[i < 0 ? 0 : (i + d + list.length) % list.length]);
+  };
+  const arrow = (d, t) => h('button', { class: 'sel-arrow', onpointerdown: (e) => e.stopPropagation(), onclick: () => step(d) }, t);
+  const el = h('div', { class: 'ctl sound' }, h('div', { class: 'sel-body' }, arrow(-1, '‹'), disp, arrow(1, '›')), h('label', {}, p.label));
   // recorded: the module needs real audio (GRAIN); the plain synth waves / noises have none
   const pick = (n) => {
     if (p.recorded && SOUND_CATEGORIES.synth.includes(n) && !n.startsWith('gm_')) toast(`${prettySound(n).toUpperCase()} is a synth wave, not a recording: ${mod.type.toUpperCase()} needs a sample or a GM instrument`, 'warn');
     setParam(mod.id, key, n);
   };
-  disp.addEventListener('click', () => soundPicker(disp, findModule(mod.id).params[key], pick));
+  disp.addEventListener('click', () => soundPicker(disp, findModule(mod.id).params[key], pick, step));
   el.addEventListener('dragover', (e) => {
     if (e.dataTransfer.types.includes('text/bonfire-sound')) {
       e.preventDefault();

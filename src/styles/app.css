@@ -425,9 +425,13 @@ a { color: var(--accent); }
 .lcd.big.oct.dbl { font-size: 17px; white-space: nowrap; line-height: calc(28px * 1.2); letter-spacing: 0; }
 .sel-body { display: flex; align-items: center; gap: 1px; }
 .sel-disp { font-size: 11px; padding: 4px 6px; min-width: 64px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* clicked field: LEFT / RIGHT keys change it (ui/arrows.js) */
+.sel-body.picked > .lcd { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sel-body.picked > .sel-arrow:focus-visible { outline: none; } /* one ring is enough */
 .sel-arrow { border: 0; background: transparent; color: var(--panel-text); font-size: 15px; padding: 0 2px; line-height: 1; font-weight: 700; }
 .ctl.sound { width: 100%; }
-.sound-disp { font-size: 11px; padding: 6px 8px; width: 100%; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sound .sel-body { width: 100%; max-width: 170px; }
+.sound-disp { font-size: 11px; padding: 6px 8px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sound.drop .sound-disp { outline: 2px solid var(--accent); }
 .select > label:empty { display: none; }
 

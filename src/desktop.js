@@ -10,6 +10,7 @@ import * as rack from './ui/rack.js';
 import { mountInspector } from './ui/inspector.js';
 import { mountModuleDrawer } from './ui/drawers.js';
 import { mountPageBar } from './ui/pages.js';
+import { clearArrowField, stepArrowField } from './ui/arrows.js';
 import { h, menu, modal, readout, toast } from './ui/dom.js';
 import { randomName } from './core/names.js';
 import { RANDOM_GENRES, randomPatch } from './core/randompatch.js';
@@ -526,6 +527,7 @@ function showHelp() {
     h('h3', {}, 'Keys'),
     h('ul', {},
       h('li', {}, 'Space — play / stop'),
+      h('li', {}, '← / → — change a ‹ value › field: click the field first (it gets a ring), then use the arrows. Esc or a click elsewhere lets go.'),
       h('li', {}, 'Ctrl+Z / Ctrl+Shift+Z — undo / redo'),
       h('li', {}, 'Delete — remove the module under the mouse · Ctrl+D — duplicate it'),
       h('li', {}, 'Ctrl+0…9 (or Shift+0…9) — put the selected module on that number key · 0…9 — jump to it (selects it and scrolls it into view; the badge on top shows its number). Again on the same module clears it.'),
@@ -585,6 +587,10 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !mod && !e.altKey && !e.shiftKey) {
+    if (stepArrowField(e.key === 'ArrowLeft' ? -1 : 1)) e.preventDefault(); // else the rack scrolls, as before
+    return;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     document.activeElement?.blur?.(); // a focused button would otherwise toggle a second time
@@ -603,6 +609,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     store.removeModule(rack.hoveredModule());
   } else if (e.key === 'Escape') {
+    clearArrowField();
     document.querySelectorAll('.drawer.open').forEach((d) => d.classList.remove('open'));
   }
 });
