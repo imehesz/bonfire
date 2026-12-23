@@ -31,18 +31,44 @@ export function setClockOffset(ms) {
   save();
 }
 
-// AudioContext time -> performance.now() time at which that moment is HEARD
-// (getOutputTimestamp includes the output latency), plus the user's offset.
-function toPerf(ctx, t) {
+// AudioContext time -> performance.now() time at which that moment is HEARD (output latency
+// included), plus the user's offset. The browser's own answer, getOutputTimestamp(), is normally
+// steady to a fraction of a ms (Chrome on Windows) and used as it is. On some systems (Linux under
+// WSL) it jumps by 100 ms and more, which a synth plays as sloppy timing; then it is split:
+//   lag  = wall clock minus audio clock: steady, but currentTime moves in steps -> averaged over ~3 s
+//   delay = the rest, i.e. the output latency: hardly ever really changes -> averaged over ~15 s
+const lag = { v: 0, n: 0 };
+const delay = { v: 0, n: 0 };
+let recent = []; // the browser's answers over the last half second
+const learn = (m, x, most) => { m.n = Math.min(m.n + 1, most); m.v += (x - m.v) / m.n; };
+
+function sampleTime(ctx) {
+  const now = performance.now();
+  const x = now - ctx.currentTime * 1000;
+  if (Math.abs(x - lag.v) > 100) { // first time, or the audio was paused in between
+    lag.n = 0;
+    recent = [];
+  }
+  learn(lag, x, 150);
   const ts = ctx.getOutputTimestamp?.();
-  const base = ts?.performanceTime ? ts : { contextTime: ctx.currentTime, performanceTime: performance.now() };
-  return base.performanceTime + (t - base.contextTime) * 1000 + prefs.offset;
+  if (!ts?.performanceTime) return;
+  const raw = ts.performanceTime - ts.contextTime * 1000;
+  learn(delay, raw - x, 750);
+  recent.push(raw);
+  if (recent.length > 25) recent.shift();
+}
+
+export function toPerf(ctx, t) {
+  if (!recent.length) sampleTime(ctx);
+  const steady = recent.length && Math.max(...recent) - Math.min(...recent) < 5;
+  return t * 1000 + (steady ? recent[recent.length - 1] : lag.v + delay.v) + prefs.offset;
 }
 
 let running = false; // START sent, ticking
 let next = 0; // next tick index (cycle = next / TICKS)
 
 function poll() {
+  if (engine.isPlaying()) sampleTime(getAudioContext());
   const out = midiOutput(prefs.port);
   if (!out || !engine.isPlaying()) {
     if (running) out?.send([STOP]);

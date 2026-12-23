@@ -14,9 +14,11 @@ import { breatheLevel, breathePlan } from '../modules/breathe.js';
 import { GEAR_CHANNELS, gearChannel } from '../modules/gears.js';
 import { TALK_SLOTS, VOWELS, talkSlots as talkUsed } from '../modules/talk.js';
 import { COMP_PRESETS, FM_ALGOS, FM_PRESETS, VECTOR_MOTIONS, VECTOR_WAVES, fmPresetParams, vectorCurve, vectorMotionParams, vectorPoints } from '../modules/forge.js';
-import { closePopover, h, hideTip, popover, s, showTip } from './dom.js';
+import { closePopover, h, hideTip, menu, popover, s, showTip, toast } from './dom.js';
 import { editValue, knob, select } from './controls.js';
 import { noteEntry, setCursor } from './midi.js';
+import { defaultPort, midiOutInfo, ownPort, panic, setNotesPort, setOwnPort } from '../core/midinotes.js';
+import { enableMidi, midiState } from '../core/midi.js';
 import { cvToolsRange } from '../modules/cvtools.js';
 import { AUTO_SHAPES, autoCurve, autoSegments, autoShape, autoValueAt } from '../modules/automation.js';
 import { recHand, recState, recToggle } from './autorec.js';
@@ -2029,6 +2031,42 @@ function fridgeDoor(mod) {
   };
 }
 
+// MIDI OUT: which device, and the notes as they go out. Click = pick the device, PANIC.
+function midiOut(mod) {
+  const dev = h('div', { class: 'mo-dev' });
+  const notes = h('div', { class: 'mo-notes' });
+  let shown = '';
+  const draw = () => {
+    const i = midiOutInfo(mod.id);
+    const top = i.status ?? i.port;
+    const text = `${top}|${i.notes}|${i.on}`;
+    if (text === shown) return;
+    shown = text;
+    dev.textContent = top;
+    notes.textContent = i.notes || '---';
+    el.classList.toggle('sending', i.on && !i.status);
+    el.classList.toggle('warn', !!i.status);
+    el.title = `${i.port ?? 'No device picked'} · click to change`;
+  };
+  const pickDevice = async () => {
+    if (!midiState().enabled && !(await enableMidi())) return toast(midiState().error ?? 'MIDI is not available here', 'warn');
+    const { outputs } = midiState();
+    const own = ownPort(mod.id);
+    const main = defaultPort();
+    // the first pick ever becomes the device for every MIDI OUT; after that a pick is for this one only
+    const pick = (o) => { main ? setOwnPort(mod.id, o === main ? null : o) : setNotesPort(o); draw(); };
+    menu(el, [
+      ...(outputs.length ? outputs.map((o) => ({ label: o, hint: o === main ? 'main device' : '', active: (own ?? main) === o, action: () => pick(o) }))
+        : [{ label: 'No MIDI device found: plug one in', disabled: true, action() {} }]),
+      '-',
+      { label: 'PANIC', hint: 'all notes off', action: () => { panic(); toast('All notes off'); } },
+    ]);
+  };
+  const el = h('button', { class: 'lcd w-midi-out', onpointerdown: stop, onclick: pickDevice }, dev, notes);
+  draw();
+  return { el, update: draw, tick: draw };
+}
+
 // CV TOOLS: the range that comes out, 0 (left) to 1 (right), plus what it reads as in percent.
 // "MAX" = the two signals together would go over the top, so the peaks are flattened.
 function cvRange(mod) {
@@ -2491,4 +2529,4 @@ function autoLane(mod) {
   };
 }
 
-export const WIDGETS = { cvRange, compMeter, compPresets, pageName, autoLane, talkSlots, gearsDots, forkLights, logicVenn, breatheLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };
+export const WIDGETS = { midiOut, cvRange, compMeter, compPresets, pageName, autoLane, talkSlots, gearsDots, forkLights, logicVenn, breatheLights, terrainPad, tideWave, driftLanes, turingRing, turingLcd, steps, grid, melody, chopper, arp, chords, chordPresets, chordMoods, fmPresets, fmAlgo, vectorPad, vectorMotion, fenvPresets, fenvScope, chain, euclidRing, octaveShift, bpmDisplay, lfoScope, khaozScope, scope, meters, tapeDeck, fridgeDoor, stutterLamp };

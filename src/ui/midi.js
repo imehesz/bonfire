@@ -8,6 +8,7 @@ import { checkpoint, findModule, getPatch, mergeMidiMaps, removeMidiMap, setMidi
 import { pickPatchFile } from '../core/persist.js';
 import * as engine from '../core/engine.js';
 import { clockPrefs, setClockOffset, setClockPort, testNote } from '../core/midiclock.js';
+import { notesPort, panic, setNotesPort } from '../core/midinotes.js';
 import { disableMidi, enableMidi, midiState, onMidi, onMidiDropped, onMidiState, restoreMidi, srcLabel } from '../core/midi.js';
 import { formatValue, fromNorm, toNorm } from './controls.js';
 import { h, modal, setReadout, toast } from './dom.js';
@@ -646,7 +647,7 @@ subscribe((kind) => {
 
 // ---------------- topbar button + panel ----------------
 const btnLed = h('span', { class: 'led' });
-export const midiButton = h('button', { class: 'tb midi-btn', title: 'MIDI controller: learn knobs, note entry', onclick: () => showMidiPanel() }, btnLed, 'MIDI');
+export const midiButton = h('button', { class: 'tb midi-btn', title: 'MIDI: learn knobs, note entry, play hardware synths', onclick: () => showMidiPanel() }, btnLed, 'MIDI');
 const syncButton = () => {
   const s = midiState();
   btnLed.classList.toggle('on', s.enabled && s.devices.length > 0);
@@ -706,7 +707,21 @@ function clockSection(outputs) {
       if (!testNote(port)) toast('That port isn’t connected');
       else toast(`Test note sent to ${port}`);
     } }, 'TEST NOTE'), h('span', { class: 'fine' }, '  — plays middle C on the chosen port (all channels): use it to find which one reaches your synth')),
-    h('p', {}, 'Offset: ', trim, ' ', val, ' ms', h('span', { class: 'fine' }, '  — drag right if the hardware plays ahead of Bonfire, left if behind')));
+    h('p', {}, 'Offset: ', trim, ' ', val, ' ms', h('span', { class: 'fine' }, '  — drag right if the hardware plays ahead of Bonfire, left if behind (clock and MIDI OUT notes)')));
+}
+
+// Notes out: the device every MIDI OUT module plays, unless one picks its own on its screen.
+function notesSection(outputs) {
+  if (!outputs.length) return null;
+  const port = notesPort();
+  const sel = h('select', { class: 'mc-select', onchange: (e) => setNotesPort(e.target.value) },
+    h('option', { value: '', selected: !port }, 'SAME AS CLOCK OUT'),
+    outputs.map((o) => h('option', { value: o, selected: port === o }, o)),
+    port && !outputs.includes(port) ? h('option', { value: port, selected: true }, `${port} (not connected)`) : null);
+  return h('div', {},
+    h('h3', {}, 'Notes out'),
+    h('p', {}, 'Add a MIDI OUT module and patch a MELODY, CHORDS or ARP into it to play a synth. To use several synths at once, click the screen of a MIDI OUT to give it its own device.'),
+    h('p', {}, 'Main device: ', sel, ' ', h('button', { class: 'btn', onclick: () => { panic(); toast('All notes off'); } }, 'PANIC'), h('span', { class: 'fine' }, '  — stops a hanging note')));
 }
 
 export function showMidiPanel() {
@@ -749,6 +764,7 @@ export function showMidiPanel() {
     kids.push(
       h('p', { class: 'midi-devices' }, s.devices.length ? `Connected: ${s.devices.join(', ')}` : 'No MIDI device found — plug one in (it shows up here by itself).'),
       clockSection(s.outputs),
+      notesSection(s.outputs),
       DEBUG ? h('p', {}, 'Last message: ', monitor) : null,
       DEBUG ? h('p', {}, h('button', { class: 'btn', onclick: copyLog }, 'COPY MIDI LOG'), h('span', { class: 'fine' }, '  — the last 300 messages and what the app did with them, for bug reports')) : null,
       h('h3', {}, 'Knobs & buttons'),

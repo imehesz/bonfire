@@ -47,6 +47,11 @@ async function prebake() {
   await aliasBank(`${CDN}/tidal-drum-machines-alias.json`);
 }
 
+// MIDI OUT's notes go here instead of to the audio engine. A hook, so that players without MIDI
+// (the Tracks site) don't load any of it: they just skip those notes.
+let noteSink = null;
+export const setNoteSink = (fn) => (noteSink = fn);
+
 export function boot() {
   if (ready) return ready;
   ready = initStrudel({
@@ -54,6 +59,7 @@ export function boot() {
     // every event passes here on its way to superdough: TAPE's tape loops get wired up from it
     // (again once superdough has made the note's orbit, the very first time an orbit is used)
     defaultOutput: (hap, ...rest) => {
+      if (hap.value?.bfmidi != null) return noteSink?.(hap.value, rest[1], rest[3]);
       const send = (h) => {
         const tape = h.value?.bus != null;
         routeComp(h.value); // COMP: puts this note's orbit through its compressor

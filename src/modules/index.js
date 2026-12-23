@@ -16,9 +16,10 @@ import { talk } from './talk.js';
 import { swirl } from './swirl.js';
 import { automation } from './automation.js';
 import { cvtools } from './cvtools.js';
+import { midiout } from './midiout.js';
 
 export const MODULES = Object.fromEntries(
-  [clock, gears, chain, tide, drift, seq, beats, terrain, euclid, fork, logic, melody, arp, chords, turing, octave, harmony, voice, drone, breathe, theremin, sampler, chopper, vandal, filter, fenv, fx, vintage, talk, swirl, tape, fridge, halo, stutter, mirage, scorch, reso, comp, lfo, khaoz, automation, cvtools, duck, mixer, output, pageout, string, growl, fold, acid, modal, hoover, drum, grain, fm4, vector].map((m) => [m.type, m]),
+  [clock, gears, chain, tide, drift, seq, beats, terrain, euclid, fork, logic, melody, arp, chords, turing, octave, harmony, voice, drone, breathe, theremin, sampler, chopper, vandal, filter, fenv, fx, vintage, talk, swirl, tape, fridge, halo, stutter, mirage, scorch, reso, comp, lfo, khaoz, automation, cvtools, duck, mixer, output, pageout, midiout, string, growl, fold, acid, modal, hoover, drum, grain, fm4, vector].map((m) => [m.type, m]),
 );
 
 export const CATEGORY_ORDER = ['Time', 'Rhythm', 'Pitch', 'Sound', 'Mangle', 'Shape', 'Modulate', 'Mix', 'Bonfire Only'];

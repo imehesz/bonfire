@@ -1204,6 +1204,13 @@ body.midi-learn .module .ctl[data-param]:not([data-param='color']):not(.sound), 
 .cable.stub .stub-tag rect { fill: #1a0d05; stroke: var(--c); stroke-width: 2px; }
 .cable.stub .stub-tag text { fill: #f4f1ea; font: 700 10px var(--font-display); letter-spacing: 0.06em; }
 .cable.stub .stub-tag:hover rect { fill: color-mix(in srgb, var(--c) 35%, #1a0d05); }
+/* MIDI OUT: device name over the notes going out */
+.w-midi-out { width: 104px; box-sizing: border-box; padding: 5px 5px; text-align: center; cursor: pointer; }
+.w-midi-out > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-dev { font-size: 10px; opacity: 0.75; margin-bottom: 3px; }
+.mo-notes { font-size: 12px; opacity: 0.45; }
+.w-midi-out.sending .mo-notes { opacity: 1; }
+.w-midi-out.warn .mo-dev { opacity: 1; }
 /* PAGE OUT: page name LCD over a full-height LEVEL fader */
 .w-pagename { width: 100%; box-sizing: border-box; padding: 4px 3px; text-align: center; font: 13px var(--font-display); letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* tab drag-reorder: the dragged tab follows the pointer, a bar marks where it lands */

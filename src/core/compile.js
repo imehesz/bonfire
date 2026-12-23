@@ -1,5 +1,5 @@
 // Patch graph -> Strudel REPL code.
-// Walks backwards from the OUTPUT module (and every PAGE OUT), compiling each module once. Outputs
+// Walks backwards from the OUTPUT module (and every PAGE OUT / MIDI OUT), compiling each module once. Outputs
 // that feed more than one input are hoisted into `const` declarations so the
 // generated code stays readable and identical to what plays.
 import { Expr, Raw, fn, ident, printExpr } from './expr.js';
@@ -37,7 +37,9 @@ export function compilePatch(patch) {
   const out = patch.modules.find((m) => m.type === 'output');
   // PAGE OUTs are extra roots: whatever reaches one plays in the master mix too
   const pageOuts = patch.modules.filter((m) => m.type === 'pageout');
-  const roots = [out, ...pageOuts].filter(Boolean);
+  const audioRoots = [out, ...pageOuts].filter(Boolean);
+  // MIDI OUTs are roots as well: their notes leave for a synth, so they are no part of the mix (or stems)
+  const roots = [...audioRoots, ...patch.modules.filter((m) => m.type === 'midiout')];
 
   // Reference counts over the part of the graph that actually reaches OUTPUT.
   const refs = {};
@@ -59,7 +61,7 @@ export function compilePatch(patch) {
   // mixer's orbits; the recorder sums orbits per stem, so any mix of levels exports in one pass.
   // DUCKs inside a bottom channel take base + n; a DUCK after a sub-MIXER ducks all its orbits.
   // Channels of the MIXERs feeding OUTPUT are the suggested (preselected) stems.
-  const tops = topMixers(roots, inputs, byId);
+  const tops = topMixers(audioRoots, inputs, byId);
   const stemOf = {}; // module id -> its bottom channel's base orbit
   const chanOrbits = {}; // mixer id -> { ch: base } for bottom channels (the MIXER adds keep(orbit))
   const mixerOrbits = new Map(); // mixer id -> Set of every orbit under it

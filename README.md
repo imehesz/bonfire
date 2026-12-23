@@ -33,7 +33,7 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 | CV       | a 0–1 signal                             | `.lpf(sine.slow(4).rangex(400, 3200))` |
 | CLOCK    | step length                              | sequencer `.fast()` / `.slow()`        |
 
-- `src/core/compile.js` walks back from OUTPUT (and every PAGE OUT) and compiles each module once. An output that
+- `src/core/compile.js` walks back from OUTPUT (and every PAGE OUT / MIDI OUT) and compiles each module once. An output that
   feeds several inputs is hoisted into a `const`. Cycles are refused when you connect.
 - `src/core/engine.js` evaluates that same code with Strudel's REPL. Knob moves re-evaluate
   (debounced), and Strudel swaps patterns phase-locked, so nothing drops.
@@ -43,7 +43,7 @@ Cables carry **patterns**, not audio: a module chain compiles to a Strudel metho
 
 ## Modules
 
-56 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
+57 modules, in two groups. If you want your patch to keep running on strudel.cc, stick to the
 first table.
 
 ### Strudel compatible (38)
@@ -91,7 +91,7 @@ These compile to plain Strudel: the code in the dock runs unchanged on strudel.c
 | OUTPUT | Mix | Master output, volume, meters and scope |
 | PAGE OUT | Mix | Sends a rack page straight to the master mix, with its own level and mute (as many as you like) |
 
-### Bonfire STACK only (18)
+### Bonfire STACK only (19)
 
 These use Bonfire's own DSP. They patch like any other module, but a patch that uses even one
 of them only plays inside Bonfire STACK. The app flags it: the cards carry a NOT STRUDEL badge,
@@ -107,6 +107,7 @@ the faceplates say BONFIRE ONLY, the code view says so at the top and OPEN IN ST
 | SCORCH | Effect | Distortion: overdrive, distortion and fuzz, with a speaker cabinet |
 | RESONATOR | Effect | Sympathetic strings: drums or noise set six tuned strings ringing, tuned by hand or by a CHORDS |
 | COMP | Effect | Bus compressor and limiter: glues a whole mix together or makes drums hit harder |
+| MIDI OUT | Output | Plays MELODY, CHORDS, ARP… on a hardware synth over MIDI, in time with the rest |
 | STRING | Sound | Plucked string (Karplus-Strong) |
 | GROWL | Sound | Saw or square through a filter shaken at audio rate: growls and vowels |
 | FOLD | Sound | Wavefolder voice: a sine folded back on itself for bright overtones |
@@ -154,6 +155,8 @@ A tested setup, M-Vave FM-1 synth + M-Vave SMK-37 keyboard:
 3. Set the synth to follow external / MIDI clock, press PLAY.
 4. If the synth sounds ahead of or behind Bonfire, trim **Offset** (ms; positive = later).
    The port and offset are saved in this browser, not in the patch.
+5. To play the synth from Bonfire, add a **MIDI OUT** module, patch notes into it and match its
+   CHANNEL to the synth's. It uses the clock's port unless you pick another on its screen.
 
 **Turn MIDI off in Bonfire before you plug, unplug or power-cycle MIDI gear.** Hot-plugging with
 MIDI on can freeze Chrome and leave the device invisible until it is power-cycled.
