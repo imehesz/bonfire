@@ -338,7 +338,7 @@ function melodyPiano() {
 function chopper(mod) {
   const cols = [];
   const el = h('div', { class: 'w-melody w-chopper' });
-  const lastSlice = () => findModule(mod.id).params.slices - 1;
+  const lastSlice = () => (findModule(mod.id) ?? mod).params.slices - 1; // help preview: not in the rack
   const setGate = (i, fnNext) => {
     const g = [...findModule(mod.id).params.gates];
     for (let j = g.length; j < i; j++) g[j] = 0;
